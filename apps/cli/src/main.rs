@@ -4,13 +4,15 @@ mod mcp;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use pdf_core::{
-    CompressOptions, CompressPreset, CropMargins, HeaderFooterConfig, ImageExportFormat,
-    NormalizedRect, add_header_footer_bates, add_watermark, burst_pdf, compare_pdfs, compress_pdf,
-    create_sample_pdf, crop_pages, export_pages_to_images, export_to_docx, export_to_html,
-    export_to_markdown, extract_text, fill_form_fields, images_to_pdf, insert_blank_page,
-    insert_file_pages_after, insert_image_on_page, inspect_pdf, inspect_signatures, list_bookmarks,
-    list_form_fields, merge_pdfs, parse_page_ranges, preflight_audit, protect_pdf, rotate_pages,
-    sanitize_metadata, search_text, split_pdf, stamp_signature_png_pages, summarize_pdf,
+    CertSignOptions, CompressOptions, CompressPreset, CropMargins, HeaderFooterConfig,
+    ImageExportFormat, NewIdentity, NormalizedRect, RgbColor, SignatureExtractOptions,
+    SigningIdentity, SigningTime, add_header_footer_bates, add_watermark, burst_pdf, compare_pdfs,
+    compress_pdf, create_identity_pkcs12, create_sample_pdf, crop_pages, export_pages_to_images,
+    export_to_docx, export_to_html, export_to_markdown, extract_signature_image, extract_text,
+    fill_form_fields, images_to_pdf, insert_blank_page, insert_file_pages_after,
+    insert_image_on_page, inspect_pdf, inspect_signatures, list_bookmarks, list_form_fields,
+    merge_pdfs, parse_page_ranges, preflight_audit, protect_pdf, rotate_pages, sanitize_metadata,
+    search_text, sign_pdf_with_certificate, split_pdf, stamp_signature_png_pages, summarize_pdf,
     unlock_pdf,
 };
 use std::collections::HashMap;
@@ -172,7 +174,74 @@ enum Commands {
         #[arg(short, long)]
         output: PathBuf,
     },
-    /// Inspect digital signature fields, certificate details, and byte-range digest integrity
+    /// Cut a handwritten signature out of a photo or scan into a transparent PNG
+    CutSignature {
+        image: PathBuf,
+        /// 0.0 keeps only dark strokes, 1.0 also keeps very faint ones
+        #[arg(long, default_value_t = 0.5)]
+        sensitivity: f32,
+        /// Repaint the ink, e.g. "#12266e" (default: keep the original color)
+        #[arg(long)]
+        ink: Option<String>,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+    /// Create a self-signed digital ID (.p12) for certificate signatures
+    CreateId {
+        /// Full name shown as the signer
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        organization: Option<String>,
+        #[arg(long)]
+        email: Option<String>,
+        /// Two-letter country code, e.g. VN
+        #[arg(long)]
+        country: Option<String>,
+        #[arg(long, default_value_t = 5)]
+        years: u32,
+        /// rsa2048, rsa3072 or p256
+        #[arg(long, default_value = "rsa2048")]
+        key_type: String,
+        /// Defaults to the PAPERBAT_ID_PASSWORD environment variable
+        #[arg(long)]
+        password: Option<String>,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+    /// Sign a PDF with a certificate from a .p12 / .pfx digital ID
+    SignCert {
+        input: PathBuf,
+        #[arg(long)]
+        id: PathBuf,
+        /// Defaults to the PAPERBAT_ID_PASSWORD environment variable
+        #[arg(long)]
+        password: Option<String>,
+        #[arg(long, default_value_t = 1)]
+        page: u32,
+        /// Visible box as "x,y,width,height" in page fractions; omit for an invisible signature
+        #[arg(long)]
+        rect: Option<String>,
+        /// Sign this existing empty signature field
+        #[arg(long)]
+        field: Option<String>,
+        /// Transparent PNG shown next to the signer details
+        #[arg(long)]
+        image: Option<PathBuf>,
+        #[arg(long)]
+        reason: Option<String>,
+        #[arg(long)]
+        location: Option<String>,
+        /// Do not allow any change after signing (first signature only)
+        #[arg(long)]
+        lock: bool,
+        /// Signer's offset from UTC in minutes, e.g. 420 for UTC+7
+        #[arg(long, default_value_t = 0, allow_hyphen_values = true)]
+        utc_offset: i32,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+    /// Inspect digital signature fields, certificate details, and signature validity
     Signatures {
         input: PathBuf,
         #[arg(long)]
@@ -364,6 +433,43 @@ fn format_bytes(bytes: u64) -> String {
     }
 }
 
+/// Digital ID password from the flag or, to keep it out of the shell history, the environment.
+fn id_password(flag: Option<String>) -> Result<String, String> {
+    flag.or_else(|| std::env::var("PAPERBAT_ID_PASSWORD").ok())
+        .ok_or_else(|| "Pass --password or set PAPERBAT_ID_PASSWORD".to_string())
+}
+
+fn parse_hex_color(hex: &str) -> Result<RgbColor, String> {
+    let digits = hex.trim().trim_start_matches('#');
+    match u32::from_str_radix(digits, 16) {
+        Ok(v) if digits.len() == 6 => {
+            let channel = |shift: u32| (v >> shift & 0xFF) as f32 / 255.0;
+            Ok(RgbColor {
+                r: channel(16),
+                g: channel(8),
+                b: channel(0),
+            })
+        }
+        _ => Err(format!("Invalid color '{hex}', expected RRGGBB")),
+    }
+}
+
+fn parse_rect(spec: &str) -> Result<NormalizedRect, String> {
+    let nums: Vec<f32> = spec
+        .split(',')
+        .filter_map(|p| p.trim().parse().ok())
+        .collect();
+    match nums[..] {
+        [x, y, width, height] => Ok(NormalizedRect {
+            x,
+            y,
+            width,
+            height,
+        }),
+        _ => Err(format!("Invalid box '{spec}', expected x,y,width,height")),
+    }
+}
+
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
     match cli.command {
@@ -541,6 +647,90 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             println!(
                 "Stamped signature on {} page(s) -> {}",
                 target_pages.len(),
+                output.display()
+            );
+        }
+        Commands::CutSignature {
+            image,
+            sensitivity,
+            ink,
+            output,
+        } => {
+            let ink = ink.as_deref().map(parse_hex_color).transpose()?;
+            let cut = extract_signature_image(
+                &std::fs::read(&image)?,
+                &SignatureExtractOptions {
+                    sensitivity: Some(sensitivity),
+                    ink,
+                    ..Default::default()
+                },
+            )?;
+            std::fs::write(&output, &cut.png_bytes)?;
+            println!(
+                "Cut out a {} x {} px signature -> {}",
+                cut.width,
+                cut.height,
+                output.display()
+            );
+        }
+        Commands::CreateId {
+            name,
+            organization,
+            email,
+            country,
+            years,
+            key_type,
+            password,
+            output,
+        } => {
+            if output.exists() {
+                return Err(format!("{} already exists", output.display()).into());
+            }
+            let id = create_identity_pkcs12(
+                &NewIdentity {
+                    common_name: name,
+                    organization,
+                    email,
+                    country,
+                    years,
+                    key_type: Some(key_type),
+                },
+                &id_password(password)?,
+            )?;
+            std::fs::write(&output, id)?;
+            println!("Created digital ID -> {}", output.display());
+        }
+        Commands::SignCert {
+            input,
+            id,
+            password,
+            page,
+            rect,
+            field,
+            image,
+            reason,
+            location,
+            lock,
+            utc_offset,
+            output,
+        } => {
+            let identity = SigningIdentity::from_pkcs12_file(&id, &id_password(password)?)?;
+            let options = CertSignOptions {
+                page,
+                rect: rect.as_deref().map(parse_rect).transpose()?,
+                field_name: field,
+                reason,
+                location,
+                image_png: image.map(std::fs::read).transpose()?,
+                show_details: true,
+                lock_document: lock,
+                time: Some(SigningTime::now(utc_offset)),
+                ..Default::default()
+            };
+            let name = sign_pdf_with_certificate(&input, &identity, &options, &output)?;
+            println!(
+                "Signed as {} in field {name} -> {}",
+                identity.info()?.common_name,
                 output.display()
             );
         }

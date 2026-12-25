@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 pub mod annotate;
+pub mod cert_sign;
 pub mod compress;
 pub mod convert;
 pub mod edit_in_place;
@@ -15,6 +16,7 @@ pub mod protect;
 pub mod redact;
 pub mod render;
 pub mod sign;
+pub mod signature_image;
 
 use thiserror::Error;
 
@@ -43,6 +45,9 @@ pub enum PdfError {
 
     #[error("Password required to open encrypted PDF")]
     PasswordRequired,
+
+    #[error("Wrong password for this digital ID file")]
+    WrongIdPassword,
 }
 
 pub type Result<T> = std::result::Result<T, PdfError>;
@@ -90,6 +95,10 @@ pub use annotate::{
     AddTextOptions, RgbColor, add_highlight_rect, add_stamp, add_text_annotation,
     add_text_annotation_rich, add_text_annotation_styled, add_watermark,
 };
+pub use cert_sign::{
+    AppearanceLabels, CertSignOptions, NewIdentity, SigningIdentity, SigningIdentityInfo,
+    SigningTime, create_identity_pkcs12, sign_pdf_with_certificate,
+};
 pub use compress::{CompressOptions, CompressPreset, CompressionReport, compress_pdf};
 pub use convert::{create_sample_pdf, docx_to_pdf, images_to_pdf};
 pub use edit_in_place::{
@@ -127,3 +136,4 @@ pub use sign::{
     NormalizedRect, SignatureCertInfo, SignatureInfo, inspect_signatures, stamp_signature_png,
     stamp_signature_png_pages,
 };
+pub use signature_image::{ExtractedSignature, SignatureExtractOptions, extract_signature_image};
