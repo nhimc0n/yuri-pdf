@@ -350,7 +350,9 @@ fn decode_asn1_string(node: DerNode<'_>) -> String {
             // BMPString (UTF-16BE)
             let units: Vec<u16> = node
                 .content
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|c| u16::from_be_bytes([c[0], c[1]]))
                 .collect();
             String::from_utf16_lossy(&units)
@@ -724,7 +726,9 @@ pub(crate) fn decode_pdf_text_string(obj: &Object) -> Option<String> {
         Object::String(bytes, _) => {
             if bytes.len() >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF {
                 let units: Vec<u16> = bytes[2..]
-                    .chunks_exact(2)
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
                     .map(|c| u16::from_be_bytes([c[0], c[1]]))
                     .collect();
                 Some(String::from_utf16_lossy(&units))

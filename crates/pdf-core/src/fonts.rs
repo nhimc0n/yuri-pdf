@@ -112,7 +112,9 @@ fn decode_name_bytes(platform_id: u16, encoding_id: u16, bytes: &[u8]) -> Option
             return None;
         }
         let units: Vec<u16> = bytes
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|c| u16::from_be_bytes([c[0], c[1]]))
             .collect();
         let s = String::from_utf16_lossy(&units).trim().to_string();
