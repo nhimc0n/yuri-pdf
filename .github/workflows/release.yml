@@ -110,9 +110,10 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       - name: Install Trunk & cargo-tauri
+        shell: bash
         run: |
           curl -fsSL "https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-x86_64-unknown-linux-gnu.tar.gz" | tar -xz -C "$HOME/.cargo/bin"
-          curl -fsSL "https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.0/cargo-tauri-x86_64-unknown-linux-gnu.tar.gz" | tar -xz -C "$HOME/.cargo/bin"
+          curl -fsSL "https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.0/cargo-tauri-x86_64-unknown-linux-gnu.tgz" | tar -xz -C "$HOME/.cargo/bin"
       - name: Build Tauri 2 + Pure-Rust WASM Linux .deb and .AppImage packages
         working-directory: apps/desktop/src-tauri
         env:
@@ -143,11 +144,13 @@ jobs:
           targets: ${{ matrix.target }},wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       - name: Install Trunk & cargo-tauri
+        shell: bash
         run: |
           mkdir -p "$HOME/.cargo/bin"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           curl -fsSL "https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-aarch64-apple-darwin.tar.gz" | tar -xz -C "$HOME/.cargo/bin"
-          curl -fsSL "https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.0/cargo-tauri-aarch64-apple-darwin.tar.gz" | tar -xz -C "$HOME/.cargo/bin"
+          curl -fsSL -o "$RUNNER_TEMP/cargo-tauri.zip" "https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.0/cargo-tauri-aarch64-apple-darwin.zip"
+          unzip -o "$RUNNER_TEMP/cargo-tauri.zip" cargo-tauri -d "$HOME/.cargo/bin"
       # Without these secrets the app is signed ad hoc: it runs, but users must allow it once in
       # System Settings > Privacy & Security.
       - name: Use the Apple Developer ID when configured
