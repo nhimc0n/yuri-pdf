@@ -19,6 +19,8 @@ Paperbat is built for sensitive documents — contracts, tax filings, medical re
   - `--write-root <DIR>` — canonicalizes and jails every output path inside approved write directories.
   - `--read-only` — disables and hides all mutating/exporting tools.
   - `--max-file-mb <N>` — rejects oversized hostile inputs before parsing (default `100` MB).
+- **Digital IDs**: Certificate signing reads the `.p12` / `.pfx` file locally. The password is never stored; the app remembers only the file path. New IDs are written readable by their owner only on macOS and Linux. Signature checks confirm that the document is unchanged and matches the certificate; they do not check who issued the certificate or whether it was revoked.
+- **Saved Signatures**: Signature images are kept on the computer only when the user ticks "Save on this computer". They are stored unencrypted in the app's local data.
 - **Verified Checksums**: Every GitHub Release includes `SHA256SUMS.txt` so installers and binaries can be verified before execution.
 
 ## Reporting a Vulnerability

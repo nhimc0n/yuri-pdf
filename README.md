@@ -207,7 +207,7 @@ cargo build --release -p paperbat-cli
 | **Annotations &amp; Markup** | Sticky Note comments (`/Annot /Subtype /Text`) · Translucent Highlights (`/ExtGState`) · Freehand Vector Ink drawing · Add Text · Bordered Stamps (`APPROVED`, `CONFIDENTIAL`, `DRAFT`, `PAID`) · Diagonal Watermarks |
 | **Create &amp; Convert** | Export PDF → Editable **Word (`.docx`)**, **Markdown (`.md`)**, **HTML (`.html`)**, **PNG (150 DPI)**, **JPEG (150 DPI)**, Plain Text · Images → PDF · **Create PDF from Scan** (Windows WIA / Linux SANE, zero extra crates) · 8 pure-Rust offline Templates (`Invoice`, `Resume`, `Meeting Notes`, `Event Flyer`, `Cover Letter`, `Proposal`, `Mutual NDA`, `Certificate`) |
 | **Organize &amp; Assemble** | Full-screen drag-and-drop **Organize Pages Grid** (multi-select, bulk rotate CCW/CW, duplicate, delete, insert blank A4, **insert pages from PDF/Word/image**, **scan page into PDF**, extract selected) · Combine/Merge PDFs · Split ranges (`1-3, 5`) · Burst every N pages · Compress (`light` / `balanced` / `extreme`) · Crop margins (`/CropBox`) · Headers, Footers, Page Numbers &amp; **Bates Numbering** |
-| **Sign &amp; Secure** | **Draw + Type Signature Studio** (native PDF `/SMask` soft-mask transparency) · Interactive **AcroForm Field Filler** · **PDF 2.0 AES-256 Encryption** · Unlock PDF · **True Content-Stream Redaction** (permanently strips underlying text, images &amp; annotations) · **Sanitize Metadata** (`/Info` + XMP) |
+| **Sign &amp; Secure** | **Draw, Type or Image Signature Studio** (cuts a signature out of a photo or scan; native PDF `/SMask` transparency) · **Sign with Certificate** (`.p12` / `.pfx`, RSA or ECDSA, multiple signers, optional lock) · Interactive **AcroForm Field Filler** · **PDF 2.0 AES-256 Encryption** · Unlock PDF · **True Content-Stream Redaction** (permanently strips underlying text, images &amp; annotations) · **Sanitize Metadata** (`/Info` + XMP) |
 | **Review &amp; Inspect** | **Visual Compare** (pixel-by-pixel magenta diff + text line diff) · **Preflight Print Audit** (0–100 score, font embedding &amp; low-res image checks) · **Bookmarks / Outline** viewer · Cross-file **PDF Spaces** search · **Offline Quick Summary** |
 
 ### 22 MCP Tools (`paperbat mcp`)
@@ -242,6 +242,9 @@ paperbat crop demo.pdf --top 0.05 --bottom 0.05 -o c.pdf   # Crop margins (/Crop
 paperbat bates demo.pdf --prefix "EXH-" --page-numbers -o b.pdf
 paperbat watermark demo.pdf -t "CONFIDENTIAL" -o wm.pdf    # Diagonal watermark
 paperbat sign demo.pdf --signature sig.png -o signed.pdf   # Transparent /SMask PNG signature
+paperbat cut-signature photo.jpg -o sig.png                # Remove the paper background from a signature photo
+paperbat create-id --name "Jane Doe" -o jane.p12           # Self-signed digital ID (password: PAPERBAT_ID_PASSWORD)
+paperbat sign-cert demo.pdf --id jane.p12 --rect 0.55,0.8,0.35,0.1 -o signed.pdf  # Certificate signature
 paperbat insert-blank demo.pdf --after 1 -o plus.pdf       # Insert blank A4 page
 paperbat insert-file demo.pdf --file add.docx --after 1 -o merged.pdf # Insert PDF, Word, or image
 paperbat insert-image demo.pdf --image logo.png -o img.pdf # Insert image onto page
@@ -332,11 +335,14 @@ cargo tauri dev       # Live desktop development (Trunk + Tauri 2)
 cargo tauri build     # Build native release installers (.exe / .msi / .dmg / .AppImage)
 ```
 
+**macOS** needs version 12 or later. Builds without an Apple Developer ID are signed ad hoc, so macOS blocks the first launch: open **System Settings → Privacy & Security** and choose **Open Anyway**. To sign and notarize releases, add the `APPLE_*` secrets listed in `.github/workflows/release.yml`.
+
 ---
 
 ## Roadmap
 
-- **v1.1**: Offline OCR for scanned PDFs (`ocrs` / optional Tesseract engine), automated macOS `.dmg` &amp; Linux `.AppImage` / `.deb` release builds, PKCS#7 / X.509 cryptographic digital signatures, and Windows Explorer right-click context menu integration.
+- **v1.1**: Offline OCR for scanned PDFs (`ocrs` / optional Tesseract engine), automated macOS `.dmg` &amp; Linux `.AppImage` / `.deb` release builds, and Windows Explorer right-click context menu integration.
+- **Signing**: USB tokens and OS certificate stores, certificate trust checks, and trusted timestamps.
 - **v1.2**: Table-aware Excel (`.xlsx`) export, batch multi-document CLI pipeline mode, and custom vector stamp templates.
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`CHANGELOG.md`](CHANGELOG.md) to get involved.

@@ -2,6 +2,13 @@
 
 All notable changes to Paperbat are documented in this file.
 
+## Unreleased
+
+- **Image signatures**: the signature dialog has an Image tab that removes the paper background from a photo or scan, with crop, sensitivity and ink color. Signatures can be saved on the computer. CLI: `cut-signature`.
+- **Sign with Certificate**: sign with a `.p12` / `.pfx` digital ID (RSA, P-256, P-384) or create a self-signed one, in a drawn box or an existing signature field. Later signatures keep earlier ones valid, and the first signer can lock the document. CLI: `create-id`, `sign-cert`.
+- **Signature checks**: the Signatures panel verifies the signature against its certificate, not only the document digest, and editing a signed file warns that the signature becomes invalid.
+- **macOS**: native menu bar, Mac shortcut symbols, app icon, window reopens from the Dock, and the updater picks the disk image for the processor. Fixed a compile error that broke the macOS build.
+
 ## 1.1.4
 
 ### Redaction fix, file open, text editor, signing, updates, and localization
