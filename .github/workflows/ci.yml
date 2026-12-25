@@ -41,16 +41,12 @@ jobs:
         run: cargo check --target wasm32-unknown-unknown
 
   macos-app:
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [aarch64-apple-darwin, x86_64-apple-darwin]
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }},wasm32-unknown-unknown
+          targets: aarch64-apple-darwin,wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       - name: Install Trunk & cargo-tauri
         shell: bash
@@ -61,74 +57,61 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/cargo-tauri.zip" "https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.0/cargo-tauri-aarch64-apple-darwin.zip"
           unzip -o "$RUNNER_TEMP/cargo-tauri.zip" cargo-tauri -d "$HOME/.cargo/bin"
       - name: Test (pdf-core + desktop)
-        if: matrix.target == 'aarch64-apple-darwin'
         run: |
           mkdir -p apps/desktop/dist
           cargo test -p pdf-core -p paperbat-desktop
       - name: Build Paperbat.app and .dmg
         working-directory: apps/desktop/src-tauri
-        run: cargo tauri build --target ${{ matrix.target }} --bundles app,dmg
+        run: cargo tauri build --target aarch64-apple-darwin --bundles app,dmg
       - name: Check the bundle signature and that the app stays running
         run: |
-          app="target/${{ matrix.target }}/release/bundle/macos/Paperbat.app"
+          app="target/aarch64-apple-darwin/release/bundle/macos/Paperbat.app"
           codesign --verify --deep --strict --verbose=2 "$app"
-          if [ "${{ matrix.target }}" = "aarch64-apple-darwin" ]; then
-            "$app/Contents/MacOS/paperbat-desktop" &
-            pid=$!
-            sleep 12
-            kill -0 "$pid"
-            kill "$pid"
-          fi
+          "$app/Contents/MacOS/paperbat-desktop" &
+          pid=$!
+          sleep 12
+          kill -0 "$pid"
+          kill "$pid"
       - uses: actions/upload-artifact@v7
         with:
-          name: paperbat-macos-${{ matrix.target }}
-          path: target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+          name: paperbat-macos-aarch64-apple-darwin
+          path: target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
           if-no-files-found: error
 
-  android-apk:
-    runs-on: ubuntu-24.04
+  windows-app:
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - name: Install Android SDK and NDK
-        run: |
-          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          export ANDROID_SDK_ROOT="$ANDROID_HOME"
-          SDKMANAGER="$(find "$ANDROID_HOME" -type f -path '*/bin/sdkmanager' -print -quit)"
-          if [ -z "$SDKMANAGER" ]; then
-            echo "::error::sdkmanager was not found under $ANDROID_HOME"
-            find /usr/local/lib/android -maxdepth 5 -type f -name sdkmanager -print || true
-            exit 1
-          fi
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses <<< y
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
-          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,wasm32-unknown-unknown
+          targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
-      - name: Install Trunk and Tauri CLI
+      - name: Install Trunk & cargo-tauri
+        shell: pwsh
         run: |
-          cargo install trunk --version 0.22.2 --locked
-          cargo install tauri-cli --version 2.13.0 --locked
-      - name: Initialize Tauri Android project
-        working-directory: apps/desktop/src-tauri
-        run: cargo tauri android init --ci
-      - name: Build Paperbat Android APK (arm64)
+          $tzip = "$env:TEMP\trunk.zip"
+          Invoke-WebRequest "https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-x86_64-pc-windows-msvc.zip" -OutFile $tzip
+          Expand-Archive $tzip "$env:USERPROFILE\.cargo\bin" -Force
+          $czip = "$env:TEMP\cargo-tauri.zip"
+          Invoke-WebRequest "https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.0/cargo-tauri-x86_64-pc-windows-msvc.zip" -OutFile $czip
+          Expand-Archive $czip "$env:USERPROFILE\.cargo\bin" -Force
+      - name: Build Tauri 2 + Pure-Rust WASM Windows installers (NSIS + MSI)
         working-directory: apps/desktop/src-tauri
         env:
           RUSTFLAGS: "--remap-path-prefix=${{ github.workspace }}=/paperbat"
-        run: cargo tauri android build --apk --target aarch64
-      - name: Upload Android APK
-        uses: actions/upload-artifact@v7
+        run: cargo tauri build --bundles nsis,msi
+      - name: Collect installers
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path assets | Out-Null
+          Copy-Item "target\release\bundle\nsis\*.exe" assets\
+          Copy-Item "target\release\bundle\msi\*.msi" assets\
+          Copy-Item "target\release\paperbat-desktop.exe" "assets\Paperbat-Portable.exe"
+      - uses: actions/upload-artifact@v7
         with:
-          name: paperbat-android-arm64
-          path: apps/desktop/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          name: paperbat-windows-x64
+          path: assets/*
           if-no-files-found: error
+      # After the upload, so the installers are available even if a test fails.
+      - name: Test (pdf-core + desktop)
+        run: cargo test -p pdf-core -p paperbat-desktop

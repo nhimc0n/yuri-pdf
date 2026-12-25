@@ -28,7 +28,7 @@ Hai việc hay bị gọi chung là "chữ ký điện tử" nhưng khác nhau v
 ### macOS
 - Thanh menu gốc, phím ⌘, biểu tượng `.icns`, đóng cửa sổ vẫn giữ ứng dụng ở Dock.
 - Trình cập nhật chọn đúng `.dmg` cho Apple Silicon hoặc Intel.
-- CI dựng `.dmg` cho cả hai loại máy; bản phát hành dùng được Apple Developer ID khi có khóa.
+- CI và bản phát hành chỉ dựng cho macOS Apple Silicon và Windows. Bản phát hành dùng được Apple Developer ID khi có khóa.
 
 ## Giới hạn hiện tại
 - Chưa kiểm tra chứng thư có do tổ chức tin cậy cấp hay đã bị thu hồi. Ứng dụng chỉ xác nhận tài liệu chưa bị sửa và chữ ký khớp với chứng thư.
