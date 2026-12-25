@@ -834,5 +834,7 @@
   "certsign.show_none": "Invisible",
   "certsign.invisible_hint": "Nothing appears on the page. The signature is listed in the Signatures panel.",
   "certsign.need_image": "Add a handwritten signature to sign this way.",
-  "certsign.sign_invisible": "Invisible signature…"
+  "certsign.sign_invisible": "Invisible signature…",
+  "studio.tool_paste_image": "Paste Image (Ctrl+V)",
+  "studio.status.no_clipboard_image": "The clipboard has no image."
 }

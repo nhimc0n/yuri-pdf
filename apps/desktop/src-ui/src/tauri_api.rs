@@ -1300,6 +1300,10 @@ pub async fn burst_pdf(
     .await
 }
 
+pub async fn clipboard_image() -> Result<Option<String>, String> {
+    tauri_invoke("cmd_clipboard_image", &serde_json::json!({})).await
+}
+
 pub async fn insert_image_on_page(
     input: &str,
     page: u32,

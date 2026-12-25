@@ -596,6 +596,27 @@ fn signed_copy_path(original: &str) -> String {
     }
 }
 
+/// Middle of the visible part of the page, as fractions of the page.
+fn visible_page_center() -> (f32, f32) {
+    let rect = |selector: &str| {
+        web_sys::window()
+            .and_then(|w| w.document())
+            .and_then(|d| d.query_selector(selector).ok().flatten())
+            .map(|el| el.get_bounding_client_rect())
+    };
+    let (Some(page), Some(view)) = (rect(".page-stage"), rect(".viewer-scroll")) else {
+        return (0.5, 0.5);
+    };
+    let middle = |start: f64, size: f64, view_start: f64, view_end: f64| {
+        let visible = (start.max(view_start) + (start + size).min(view_end)) / 2.0;
+        ((visible - start) / size.max(1.0)).clamp(0.0, 1.0) as f32
+    };
+    (
+        middle(page.left(), page.width(), view.left(), view.right()),
+        middle(page.top(), page.height(), view.top(), view.bottom()),
+    )
+}
+
 fn copy_to_clipboard(text: &str) -> bool {
     let Some(win) = web_sys::window() else {
         return false;
@@ -706,6 +727,7 @@ pub fn DocumentStudio(
     // Existing empty signature field to fill; `None` signs in the box drawn on the page.
     let cert_field = RwSignal::new(None::<String>);
     let (pending_insert_image, set_pending_insert_image) = signal::<Option<String>>(None);
+    let image_return_mode = StoredValue::new(QuickMode::Select);
     let (pending_insert_image_preview, set_pending_insert_image_preview) =
         signal::<Option<String>>(None);
     let (pending_insert_image_aspect, set_pending_insert_image_aspect) =
@@ -1634,6 +1656,96 @@ pub fn DocumentStudio(
         }
     });
 
+    // Show `img_path` as a box on the page that can be moved and resized before applying.
+    let place_image = move |img_path: String, center: (f32, f32)| {
+        let (page_w, page_h) = active_page_dims_pt();
+        wasm_bindgen_futures::spawn_local(async move {
+            let (preview_url, rect, aspect) = match tauri_api::read_image_preview(&img_path).await {
+                Ok(dto) => {
+                    let aspect = (dto.width as f32 / dto.height.max(1) as f32).clamp(0.15, 8.0);
+                    let mut w_pt = (page_w * 0.36).clamp(80.0, 260.0);
+                    let mut h_pt = w_pt / aspect;
+                    let max_h_pt = (page_h * 0.30).clamp(60.0, 240.0);
+                    if h_pt > max_h_pt {
+                        h_pt = max_h_pt;
+                        w_pt = h_pt * aspect;
+                    }
+                    let wn = (w_pt / page_w).clamp(0.04, 0.72);
+                    let hn = (h_pt / page_h).clamp(0.03, 0.72);
+                    (
+                        Some(dto.data_url),
+                        NormalizedRect {
+                            x: (center.0 - wn * 0.5).clamp(0.0, 1.0 - wn),
+                            y: (center.1 - hn * 0.5).clamp(0.0, 1.0 - hn),
+                            width: wn,
+                            height: hn,
+                        },
+                        Some(aspect),
+                    )
+                }
+                Err(_) => (
+                    None,
+                    NormalizedRect {
+                        x: 0.25,
+                        y: 0.25,
+                        width: 0.35,
+                        height: 0.25,
+                    },
+                    None,
+                ),
+            };
+            set_pending_insert_image.try_set(Some(img_path));
+            set_pending_insert_image_preview.try_set(preview_url);
+            set_pending_insert_image_aspect.try_set(aspect);
+            set_overlay_rect.try_set(rect);
+            set_quick_mode.try_set(QuickMode::InsertImage);
+        });
+    };
+
+    let handle_start_insert_image = move |_| {
+        wasm_bindgen_futures::spawn_local(async move {
+            if let Some(img_path) = tauri_api::pick_single_image().await {
+                image_return_mode.set_value(QuickMode::Select);
+                place_image(img_path, (0.5, 0.5));
+            }
+        });
+    };
+
+    let paste_image = move || {
+        let covered = cert_modal_open.get_untracked()
+            || sig_modal_open.get_untracked()
+            || print_modal_open.get_untracked()
+            || organize_grid_open.get_untracked();
+        if covered || busy.get_untracked() {
+            return;
+        }
+        wasm_bindgen_futures::spawn_local(async move {
+            match tauri_api::clipboard_image().await {
+                Ok(Some(img_path)) => {
+                    let mode = quick_mode.get_untracked();
+                    if mode != QuickMode::InsertImage {
+                        image_return_mode.set_value(if mode == QuickMode::EditContent {
+                            QuickMode::EditContent
+                        } else {
+                            QuickMode::Select
+                        });
+                    }
+                    set_selected_text_block.set(None);
+                    set_selected_image_block.set(None);
+                    place_image(img_path, visible_page_center());
+                }
+                Ok(None) => on_status.run((
+                    StatusKind::Idle,
+                    i18n.t(
+                        "studio.status.no_clipboard_image",
+                        "The clipboard has no image.",
+                    ),
+                )),
+                Err(err) => on_status.run((StatusKind::Err, err)),
+            }
+        });
+    };
+
     // Keyboard shortcuts scoped to DocumentStudio (cleaned up cleanly on unmount)
     let key_handle =
         window_event_listener(leptos::ev::keydown, move |e: web_sys::KeyboardEvent| {
@@ -1646,6 +1758,12 @@ pub fn DocumentStudio(
             let ctrl = e.ctrl_key() || e.meta_key();
             let key = e.key();
 
+            // Text fields paste their own text.
+            if ctrl && !e.shift_key() && key.eq_ignore_ascii_case("v") && !typing {
+                e.prevent_default();
+                paste_image();
+                return;
+            }
             if ctrl && key.eq_ignore_ascii_case("f") {
                 e.prevent_default();
                 if let Some(el) = search_input_ref.get_untracked() {
@@ -2708,54 +2826,6 @@ pub fn DocumentStudio(
         });
     };
 
-    let handle_start_insert_image = move |_| {
-        let (page_w, page_h) = active_page_dims_pt();
-        wasm_bindgen_futures::spawn_local(async move {
-            let Some(img_path) = tauri_api::pick_single_image().await else {
-                return;
-            };
-            let (preview_url, rect, aspect) = match tauri_api::read_image_preview(&img_path).await {
-                Ok(dto) => {
-                    let aspect = (dto.width as f32 / dto.height.max(1) as f32).clamp(0.15, 8.0);
-                    let mut w_pt = (page_w * 0.36).clamp(80.0, 260.0);
-                    let mut h_pt = w_pt / aspect;
-                    let max_h_pt = (page_h * 0.30).clamp(60.0, 240.0);
-                    if h_pt > max_h_pt {
-                        h_pt = max_h_pt;
-                        w_pt = h_pt * aspect;
-                    }
-                    let wn = (w_pt / page_w).clamp(0.04, 0.72);
-                    let hn = (h_pt / page_h).clamp(0.03, 0.72);
-                    (
-                        Some(dto.data_url),
-                        NormalizedRect {
-                            x: ((1.0 - wn) * 0.5).max(0.0),
-                            y: ((1.0 - hn) * 0.5).max(0.0),
-                            width: wn,
-                            height: hn,
-                        },
-                        Some(aspect),
-                    )
-                }
-                Err(_) => (
-                    None,
-                    NormalizedRect {
-                        x: 0.25,
-                        y: 0.25,
-                        width: 0.35,
-                        height: 0.25,
-                    },
-                    None,
-                ),
-            };
-            set_pending_insert_image.try_set(Some(img_path));
-            set_pending_insert_image_preview.try_set(preview_url);
-            set_pending_insert_image_aspect.try_set(aspect);
-            set_overlay_rect.try_set(rect);
-            set_quick_mode.try_set(QuickMode::InsertImage);
-        });
-    };
-
     let handle_images_to_pdf = move |_| {
         wasm_bindgen_futures::spawn_local(async move {
             let imgs = tauri_api::pick_images().await;
@@ -3156,7 +3226,15 @@ pub fn DocumentStudio(
                             set_pending_insert_image_preview.try_set(None);
                             set_pending_insert_image_aspect.try_set(None);
                             set_ink_strokes.try_set(Vec::new());
-                            set_quick_mode.try_set(QuickMode::Select);
+                            // Pasting while editing stays in the editor.
+                            let next = if mode == QuickMode::InsertImage {
+                                image_return_mode
+                                    .try_get_value()
+                                    .unwrap_or(QuickMode::Select)
+                            } else {
+                                QuickMode::Select
+                            };
+                            set_quick_mode.try_set(next);
                         }
                         Err(err) => on_status.run((StatusKind::Err, err)),
                     }
@@ -4065,6 +4143,10 @@ pub fn DocumentStudio(
                                 >
                                     {svg_icon(IC_IMAGE, 16, "#34d399")}
                                     " " {move || i18n.t("studio.tool_insert_image", "Insert Image onto Page")}
+                                </button>
+                                <button type="button" class="tool-row" on:click=move |_| paste_image()>
+                                    {svg_icon(IC_IMAGE, 16, "#34d399")}
+                                    " " {move || i18n.t("studio.tool_paste_image", "Paste Image (Ctrl+V)")}
                                 </button>
                                 <button
                                     type="button"

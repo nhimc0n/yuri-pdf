@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+#[cfg(not(target_os = "android"))]
+mod clipboard;
 #[cfg(target_os = "macos")]
 mod macos;
 mod printing;
@@ -479,6 +481,21 @@ async fn cmd_create_digital_id(
     .await
     .map_err(|e| e.to_string())?
     .map_err(|e| e.to_string())
+}
+
+/// The picture on the clipboard as an image file, or `None` when there is none.
+#[tauri::command]
+async fn cmd_clipboard_image() -> Result<Option<String>, String> {
+    #[cfg(not(target_os = "android"))]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            clipboard::image_file().map(|path| path.map(|p| p.to_string_lossy().into_owned()))
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    #[cfg(target_os = "android")]
+    Ok(None)
 }
 
 #[derive(Deserialize)]
@@ -1564,6 +1581,7 @@ pub fn run() {
             scanner::cmd_scan_insert_page,
             cmd_burst_pdf,
             cmd_insert_image_on_page,
+            cmd_clipboard_image,
             cmd_read_image_preview,
             cmd_inspect_page_elements,
             cmd_edit_text_block,
