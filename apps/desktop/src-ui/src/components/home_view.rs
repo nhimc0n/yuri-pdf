@@ -370,10 +370,10 @@ pub fn HomeView(
                 <div class="brand-row">
                     <img
                         src="/logo.png"
-                        alt="Paperbat"
+                        alt="Yuri PDF"
                         style="width:28px;height:28px;border-radius:7px;display:block"
                     />
-                    <span>"Paperbat"</span>
+                    <span>"Yuri PDF"</span>
                 </div>
 
                 <div class="search-box">
@@ -835,7 +835,7 @@ pub fn HomeView(
                                 let subtitle = if is_starred_tab {
                                     i18n.t("home.empty_starred_sub", "Click the star icon on any recent document to pin it here for instant access.")
                                 } else {
-                                    i18n.t("home.empty_sub", "Open a local PDF with Ctrl+O, drag and drop files onto Paperbat, or try our built-in sample PDF.")
+                                    i18n.t("home.empty_sub", "Open a local PDF with Ctrl+O, drag and drop files onto Yuri PDF, or try our built-in sample PDF.")
                                 };
                                 return view! {
                                     <div class="recent-empty-drop">
@@ -1062,7 +1062,7 @@ pub fn HomeView(
                                         <span class="sig-badge ok">{move || i18n.t("home.default_app.active", "Active")}</span>
                                     </Show>
                                 </div>
-                                <p>{move || i18n.t("home.default_app.desc", "Double-click any PDF on your computer to open straight in Paperbat.")}</p>
+                                <p>{move || i18n.t("home.default_app.desc", "Double-click any PDF on your computer to open straight in Yuri PDF.")}</p>
                                 <button type="button" class="btn btn-sm" on:click=move |_| on_set_default_app.run(())>
                                     {move || if is_default_pdf_app.get() {
                                         i18n.t("home.default_app.manage", "Open Settings")
@@ -1088,7 +1088,7 @@ pub fn HomeView(
                             </div>
                             <div class="for-you-body">
                                 <strong>{move || i18n.t("home.browser_pdfs.title", "Work with PDFs in Chrome & Edge")}</strong>
-                                <p>{move || i18n.t("home.browser_pdfs.desc", "Route browser-downloaded PDFs into Paperbat without heavy extensions.")}</p>
+                                <p>{move || i18n.t("home.browser_pdfs.desc", "Route browser-downloaded PDFs into Yuri PDF without heavy extensions.")}</p>
                                 <button type="button" class="btn btn-sm" on:click=move |_| on_open_browser_guide.run(())>
                                     {move || i18n.t("home.browser_pdfs.btn", "Setup guide")}
                                 </button>

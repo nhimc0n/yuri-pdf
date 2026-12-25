@@ -380,7 +380,7 @@ pub fn PdfSpacesView(
             .collect();
 
         wasm_bindgen_futures::spawn_local(async move {
-            let Some(out) = tauri_api::pick_save_pdf("paperbat-space-combined.pdf").await else {
+            let Some(out) = tauri_api::pick_save_pdf("yuri-pdf-space-combined.pdf").await else {
                 return;
             };
             set_busy.set(true);

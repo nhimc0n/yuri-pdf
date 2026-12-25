@@ -267,7 +267,7 @@ const ALL_TOOLS_CATEGORIES: &[ToolCategory] = &[
                 id: "cert_sign",
                 label: "Sign with Certificate",
                 description: "Add a digital signature with a .p12 / .pfx ID that shows any later change.",
-                color: "#22c55e",
+                color: "#14b8c4",
                 keywords: &[
                     "certificate",
                     "digital",
@@ -277,7 +277,7 @@ const ALL_TOOLS_CATEGORIES: &[ToolCategory] = &[
                     "sign",
                     "pki",
                 ],
-                icon: IC_SHIELD,
+                icon: IC_CERT_SIGN,
             },
             ToolDef {
                 id: "forms",

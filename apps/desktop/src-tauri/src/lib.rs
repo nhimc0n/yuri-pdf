@@ -491,6 +491,7 @@ struct CertSignRequest {
     location: Option<String>,
     contact: Option<String>,
     image_base64: Option<String>,
+    show_details: bool,
     labels: AppearanceLabels,
     lock_document: bool,
     utc_offset_minutes: i32,
@@ -518,7 +519,7 @@ async fn cmd_sign_with_certificate(
                 .as_deref()
                 .map(decode_data_url)
                 .transpose()?,
-            show_details: true,
+            show_details: request.show_details,
             labels: request.labels,
             lock_document: request.lock_document,
             time: Some(SigningTime::now(request.utc_offset_minutes)),
@@ -805,7 +806,7 @@ async fn cmd_create_template_pdf(kind: TemplateKind) -> Result<String, String> {
             TemplateKind::Contract => "contract",
             TemplateKind::Certificate => "certificate",
         };
-        let out = std::env::temp_dir().join(format!("paperbat-template-{slug}.pdf"));
+        let out = std::env::temp_dir().join(format!("yuri-pdf-template-{slug}.pdf"));
         create_template_pdf(kind, &out)?;
         Ok::<_, pdf_core::PdfError>(out.to_string_lossy().to_string())
     })
@@ -1122,7 +1123,7 @@ async fn cmd_check_default_pdf_app() -> bool {
                 && o.status.success()
             {
                 let stdout = String::from_utf8_lossy(&o.stdout).to_ascii_lowercase();
-                return stdout.contains("paperbat.pdf");
+                return stdout.contains("yuripdf.pdf");
             }
             false
         }
@@ -1135,7 +1136,7 @@ async fn cmd_check_default_pdf_app() -> bool {
                 && o.status.success()
             {
                 let stdout = String::from_utf8_lossy(&o.stdout).to_ascii_lowercase();
-                return stdout.contains("paperbat");
+                return stdout.contains("dev.yuri.pdf");
             }
             false
         }
@@ -1160,7 +1161,7 @@ async fn cmd_set_default_pdf_app() -> Result<String, String> {
             let exe_name = exe
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_else(|| "paperbat-desktop.exe".to_string());
+                .unwrap_or_else(|| "yuri-pdf.exe".to_string());
             let open_cmd = format!("\"{exe_s}\" \"%1\"");
             let icon_val = format!("{exe_s},0");
             let app_key = format!(r"HKCU\Software\Classes\Applications\{exe_name}");
@@ -1170,51 +1171,51 @@ async fn cmd_set_default_pdf_app() -> Result<String, String> {
 
             let entries: Vec<(&str, Option<&str>, &str)> = vec![
                 (
-                    r"HKCU\Software\Classes\Paperbat.PDF",
+                    r"HKCU\Software\Classes\YuriPDF.PDF",
                     None,
-                    "Paperbat PDF Document",
+                    "Yuri PDF Document",
                 ),
                 (
-                    r"HKCU\Software\Classes\Paperbat.PDF",
+                    r"HKCU\Software\Classes\YuriPDF.PDF",
                     Some("FriendlyTypeName"),
-                    "Paperbat PDF Document",
+                    "Yuri PDF Document",
                 ),
                 (
-                    r"HKCU\Software\Classes\Paperbat.PDF\DefaultIcon",
+                    r"HKCU\Software\Classes\YuriPDF.PDF\DefaultIcon",
                     None,
                     &icon_val,
                 ),
                 (
-                    r"HKCU\Software\Classes\Paperbat.PDF\shell\open\command",
+                    r"HKCU\Software\Classes\YuriPDF.PDF\shell\open\command",
                     None,
                     &open_cmd,
                 ),
                 (
                     r"HKCU\Software\Classes\.pdf\OpenWithProgids",
-                    Some("Paperbat.PDF"),
+                    Some("YuriPDF.PDF"),
                     "",
                 ),
                 (&app_types_key, Some(".pdf"), ""),
                 (&app_cmd_key, None, &open_cmd),
                 (
-                    r"HKCU\Software\Paperbat\Capabilities",
+                    r"HKCU\Software\YuriPDF\Capabilities",
                     Some("ApplicationName"),
-                    "Paperbat",
+                    "Yuri PDF",
                 ),
                 (
-                    r"HKCU\Software\Paperbat\Capabilities",
+                    r"HKCU\Software\YuriPDF\Capabilities",
                     Some("ApplicationDescription"),
                     "Free offline PDF viewer and editor",
                 ),
                 (
-                    r"HKCU\Software\Paperbat\Capabilities\FileAssociations",
+                    r"HKCU\Software\YuriPDF\Capabilities\FileAssociations",
                     Some(".pdf"),
-                    "Paperbat.PDF",
+                    "YuriPDF.PDF",
                 ),
                 (
                     r"HKCU\Software\RegisteredApplications",
-                    Some("Paperbat"),
-                    r"Software\Paperbat\Capabilities",
+                    Some("Yuri PDF"),
+                    r"Software\YuriPDF\Capabilities",
                 ),
             ];
             for (key, value_name, data) in entries {
@@ -1230,14 +1231,14 @@ async fn cmd_set_default_pdf_app() -> Result<String, String> {
                 let _ = cmd.output();
             }
             let _ = std::process::Command::new("explorer.exe")
-                .arg("ms-settings:defaultapps?registeredAppUser=Paperbat")
+                .arg("ms-settings:defaultapps?registeredAppUser=Yuri%20PDF")
                 .spawn();
             Ok("opened_windows_settings".to_string())
         }
         #[cfg(target_os = "linux")]
         {
             let status = std::process::Command::new("xdg-mime")
-                .args(["default", "dev.paperbat.pdf.desktop", "application/pdf"])
+                .args(["default", "dev.yuri.pdf.desktop", "application/pdf"])
                 .status()
                 .map_err(|e| e.to_string())?;
             if status.success() {
@@ -1359,7 +1360,7 @@ async fn cmd_docx_to_pdf(input: String, output: String) -> Result<u32, String> {
 #[tauri::command]
 async fn cmd_create_sample_pdf() -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let out = std::env::temp_dir().join("paperbat-sample-document.pdf");
+        let out = std::env::temp_dir().join("yuri-pdf-sample.pdf");
         create_sample_pdf(&out, 4)?;
         Ok::<_, pdf_core::PdfError>(out.to_string_lossy().to_string())
     })
@@ -1399,7 +1400,7 @@ pub fn run() {
             #[cfg(not(target_os = "android"))]
             {
                 let show_item =
-                    MenuItem::with_id(app, "show", "Open Paperbat", true, None::<&str>)?;
+                    MenuItem::with_id(app, "show", "Open Yuri PDF", true, None::<&str>)?;
                 let open_item =
                     MenuItem::with_id(app, "open_pdf", "Open PDF…", true, None::<&str>)?;
                 let combine_item =
@@ -1415,7 +1416,7 @@ pub fn run() {
                 )?;
                 let sep = PredefinedMenuItem::separator(app)?;
                 let quit_item =
-                    MenuItem::with_id(app, "quit", "Quit Paperbat", true, None::<&str>)?;
+                    MenuItem::with_id(app, "quit", "Quit Yuri PDF", true, None::<&str>)?;
                 let tray_menu = Menu::with_items(
                     app,
                     &[
@@ -1431,7 +1432,7 @@ pub fn run() {
                 )?;
 
                 let mut tray_builder = TrayIconBuilder::new()
-                    .tooltip("Paperbat - Free Offline PDF Studio (Click to open)")
+                    .tooltip("Yuri PDF - Free Offline PDF Studio (Click to open)")
                     .menu(&tray_menu)
                     .show_menu_on_left_click(false)
                     .on_menu_event(|app, event| match event.id().as_ref() {
@@ -1581,7 +1582,7 @@ pub fn run() {
             printing::cmd_print_pdf,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building Paperbat desktop application")
+        .expect("error while building Yuri PDF desktop application")
         .run(|app, event| match event {
             tauri::RunEvent::Exit => cleanup_session_temp(),
             #[cfg(target_os = "macos")]

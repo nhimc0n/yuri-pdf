@@ -195,7 +195,7 @@ pub fn add_sticky_note(
         "Subtype" => "Text",
         "Rect" => vec![ax.min(bx).into(), ay.min(by).into(), ax.max(bx).into(), ay.max(by).into()],
         "Contents" => lopdf::text_string(comment),
-        "T" => lopdf::text_string(if author.trim().is_empty() { "Paperbat" } else { author }),
+        "T" => lopdf::text_string(if author.trim().is_empty() { "Yuri PDF" } else { author }),
         "Name" => "Comment",
         "C" => vec![1.0.into(), 0.82.into(), 0.12.into()],
     });
@@ -1630,7 +1630,7 @@ pub fn create_template_pdf(kind: TemplateKind, output: &Path) -> Result<()> {
                 ("FACILITATOR", "Maya Chen"),
                 ("ATTENDEES", "Product, Eng, Design"),
                 ("LOCATION", "Room 4B / Remote"),
-                ("PROJECT", "Paperbat v1.2"),
+                ("PROJECT", "Yuri PDF v1.2"),
             ];
             for (i, (lbl, val)) in meta.iter().enumerate() {
                 let cx = mx + (i as f32) * (cell_w + 6.0);
@@ -1960,7 +1960,7 @@ pub fn create_template_pdf(kind: TemplateKind, output: &Path) -> Result<()> {
                 mx + cw - 22.0,
                 84.0,
                 (0.90, 0.86, 1.0),
-                "Edit every detail directly in Paperbat",
+                "Edit every detail directly in Yuri PDF",
             );
         }
 
@@ -2633,7 +2633,7 @@ pub fn create_template_pdf(kind: TemplateKind, output: &Path) -> Result<()> {
     );
     let info_id = doc.add_object(dictionary! {
         "Title" => lopdf::text_string(title),
-        "Creator" => Object::string_literal("Paperbat Template Studio"),
+        "Creator" => Object::string_literal("Yuri PDF Template Studio"),
     });
     let catalog_id = doc.add_object(dictionary! {
         "Type" => "Catalog",

@@ -136,7 +136,7 @@ pub fn create_sample_pdf(output: &Path, num_pages: u32) -> Result<()> {
                 Operation::new(
                     "Tj",
                     vec![winansi(format!(
-                        "Paperbat Sample - Page {page_idx} of {count}"
+                        "Yuri PDF Sample - Page {page_idx} of {count}"
                     ))],
                 ),
                 Operation::new("ET", vec![]),
@@ -175,9 +175,9 @@ pub fn create_sample_pdf(output: &Path, num_pages: u32) -> Result<()> {
     );
 
     let info_id = doc.add_object(dictionary! {
-        "Title" => Object::string_literal("Paperbat Sample Document"),
-        "Author" => Object::string_literal("Paperbat"),
-        "Creator" => Object::string_literal("paperbat"),
+        "Title" => Object::string_literal("Yuri PDF Sample Document"),
+        "Author" => Object::string_literal("Yuri PDF"),
+        "Creator" => Object::string_literal("Yuri PDF"),
     });
     let catalog_id = doc.add_object(dictionary! {
         "Type" => "Catalog",
@@ -453,7 +453,7 @@ pub fn docx_to_pdf(input: &Path, output: &Path) -> Result<u32> {
         .unwrap_or_else(|| "Word Document".to_string());
     let info_id = doc.add_object(dictionary! {
         "Title" => lopdf::text_string(&title),
-        "Creator" => Object::string_literal("Paperbat"),
+        "Creator" => Object::string_literal("Yuri PDF"),
     });
     let catalog_id = doc.add_object(dictionary! {
         "Type" => "Catalog",

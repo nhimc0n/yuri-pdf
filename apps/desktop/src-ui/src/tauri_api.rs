@@ -31,7 +31,7 @@ pub async fn tauri_invoke_unit<A: Serialize>(cmd: &str, args: &A) -> Result<(), 
 }
 
 /// Subscribe to a Tauri event (e.g. `"open-file"`, `"tray-action"`, `"tauri://drag-drop"`).
-/// Leaks the closure for app lifetime so listeners stay active while Paperbat runs.
+/// Leaks the closure for app lifetime so listeners stay active while Yuri PDF runs.
 pub fn listen_tauri_event<F>(event: &'static str, handler: F)
 where
     F: FnMut(serde_json::Value) + 'static,
@@ -509,7 +509,7 @@ pub async fn pick_save_with_ext(
 }
 
 // ---------------------------------------------------------------------------
-// Complete Paperbat Tauri Backend API (46 Commands)
+// Complete Yuri PDF Tauri Backend API (46 Commands)
 // ---------------------------------------------------------------------------
 
 pub async fn get_startup_files() -> Result<Vec<String>, String> {
@@ -716,6 +716,7 @@ pub struct CertSignRequest {
     pub location: Option<String>,
     pub contact: Option<String>,
     pub image_base64: Option<String>,
+    pub show_details: bool,
     pub labels: AppearanceLabels,
     pub lock_document: bool,
     pub utc_offset_minutes: i32,

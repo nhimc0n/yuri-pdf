@@ -85,3 +85,8 @@ pub const IC_HAND: &str = r#"<path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><pa
 pub const IC_MAXIMIZE: &str = r#"<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" x2="14" y1="3" y2="10"/><line x1="3" x2="10" y1="21" y2="14"/>"#;
 pub const IC_SCANNER: &str = r#"<path d="M3 7V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2"/><path d="M3 17v2a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2"/><path d="M2 12h20"/><rect width="16" height="4" x="4" y="15" rx="1"/>"#;
 pub const IC_FILE_PLUS: &str = r#"<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M9 15h6"/><path d="M12 12v6"/>"#;
+
+/// Pen nib with an award ribbon: sign with a certificate.
+pub const IC_CERT_SIGN: &str = r#"<path d="M1 20 3.4 10.6 10.8 5.6 15.7 12.4 10 18.3Z"/><path d="M10.8 5.6 13.8 1.5"/><path d="M15.7 12.4 20 9.2"/><path d="M1.5 19.5 7.3 13.7"/><circle cx="8.3" cy="12.7" r="1.1"/><circle cx="19.5" cy="15" r="3.4"/><circle cx="19.5" cy="15" r="0.4"/><path d="M17.7 18v4.6l1.8-1.5 1.8 1.5V18"/>"#;
+/// Award ribbon alone: a certificate signature that does not show on the page.
+pub const IC_CERT: &str = r#"<circle cx="12" cy="8.5" r="6"/><circle cx="12" cy="8.5" r="2.2"/><path d="M8.5 13.4 7.5 22l4.5-2.8L16.5 22l-1-8.6"/>"#;

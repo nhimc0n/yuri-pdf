@@ -1,4 +1,4 @@
-use crate::components::cert_sign_modal::{CertSignChoice, CertSignModal};
+use crate::components::cert_sign_modal::{Appearance, CertSignChoice, CertSignModal};
 use crate::components::organize_grid_view::OrganizeGridView;
 use crate::components::signature_modal::SignatureModal;
 use crate::i18n::use_i18n;
@@ -698,6 +698,7 @@ pub fn DocumentStudio(
     let (pending_sig_aspect, set_pending_sig_aspect) = signal::<Option<f32>>(None);
     // Certificate signing
     let cert_modal_open = RwSignal::new(false);
+    let cert_start_invisible = RwSignal::new(false);
     let cert_error = RwSignal::new(None::<String>);
     let cert_image = RwSignal::new(None::<String>);
     // The signature dialog was opened from the certificate dialog.
@@ -715,7 +716,7 @@ pub fn DocumentStudio(
         width: 0.22,
         height: 0.06,
     });
-    let (text_draft, set_text_draft) = signal("Reviewed by Paperbat".to_string());
+    let (text_draft, set_text_draft) = signal("Reviewed by Yuri PDF".to_string());
     let (text_size, set_text_size) = signal::<f32>(11.0);
     let text_drag = StoredValue::new(None::<(i32, i32, f32, f32)>);
     let note_drag = StoredValue::new(None::<(i32, i32, f32, f32)>);
@@ -3096,7 +3097,7 @@ pub fn DocumentStudio(
                             tauri_api::add_sticky_note(
                                 &path,
                                 page,
-                                "Paperbat User",
+                                "Yuri PDF User",
                                 &comment,
                                 npos.x,
                                 npos.y,
@@ -3172,12 +3173,16 @@ pub fn DocumentStudio(
         let field_name = cert_field.get_untracked();
         let request = tauri_api::CertSignRequest {
             page: current_source_page.get_untracked(),
-            rect: field_name.is_none().then(|| overlay_rect.get_untracked()),
+            rect: (field_name.is_none() && choice.appearance != Appearance::Invisible)
+                .then(|| overlay_rect.get_untracked()),
             field_name,
             reason: choice.reason,
             location: choice.location,
             contact: choice.contact,
-            image_base64: cert_image.get_untracked(),
+            image_base64: (choice.appearance != Appearance::Invisible)
+                .then(|| cert_image.get_untracked())
+                .flatten(),
+            show_details: choice.appearance == Appearance::Full,
             labels: choice.labels,
             lock_document: choice.lock_document,
             // JavaScript counts minutes behind UTC, PDF counts minutes ahead of it.
@@ -4159,7 +4164,7 @@ pub fn DocumentStudio(
                                         activate_mode(QuickMode::CertSign);
                                     }
                                 >
-                                    {svg_icon(IC_SHIELD, 16, "#22c55e")}
+                                    {svg_icon(IC_CERT_SIGN, 16, "#14b8c4")}
                                     " " {move || i18n.t("tools.cert_sign.label", "Sign with Certificate")}
                                 </button>
                                 <button
@@ -4693,7 +4698,7 @@ pub fn DocumentStudio(
                             title=move || i18n.t("tools.cert_sign.label", "Sign with Certificate")
                             on:click=move |_| activate_mode(QuickMode::CertSign)
                         >
-                            {svg_icon(IC_SHIELD, 16, "#22c55e")}
+                            {svg_icon(IC_CERT_SIGN, 17, "#14b8c4")}
                         </button>
                         <button
                             type="button"
@@ -5013,12 +5018,35 @@ pub fn DocumentStudio(
                                                         return;
                                                     }
                                                     cert_error.set(None);
+                                                    cert_start_invisible.set(false);
                                                     cert_modal_open.set(true);
                                                 }
                                             >
-                                                {svg_icon(IC_SHIELD, 13, "currentColor")}
+                                                {svg_icon(IC_CERT_SIGN, 14, "currentColor")}
                                                 " " {move || i18n.t("certsign.continue", "Continue…")}
                                             </button>
+                                            <Show when=move || cert_field.with(Option::is_none)>
+                                                <button
+                                                    type="button"
+                                                    class="btn"
+                                                    disabled=move || busy.get()
+                                                    on:click=move |_| {
+                                                        if dirty_order.get_untracked() {
+                                                            on_status.run((
+                                                                StatusKind::Err,
+                                                                i18n.t("certsign.apply_pages", "Apply or undo the page changes before signing."),
+                                                            ));
+                                                            return;
+                                                        }
+                                                        cert_error.set(None);
+                                                        cert_start_invisible.set(true);
+                                                        cert_modal_open.set(true);
+                                                    }
+                                                >
+                                                    {svg_icon(IC_CERT, 14, "currentColor")}
+                                                    " " {move || i18n.t("certsign.sign_invisible", "Invisible signature…")}
+                                                </button>
+                                            </Show>
                                         </>
                                     }.into_any()
                                 }
@@ -6603,6 +6631,8 @@ pub fn DocumentStudio(
             <Show when=move || cert_modal_open.get()>
                 <CertSignModal
                     image=cert_image
+                    start_invisible=cert_start_invisible
+                    field_selected=Signal::derive(move || cert_field.with(Option::is_some))
                     on_pick_image=Callback::new(move |_| {
                         picking_cert_image.set(true);
                         set_sig_modal_open.set(true);

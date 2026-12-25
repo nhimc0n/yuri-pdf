@@ -54,14 +54,14 @@ pub fn install_menu(app: &AppHandle) -> tauri::Result<()> {
     let entry = |s: &Shortcut| MenuItem::with_id(app, s.id, s.label, true, Some(s.accelerator));
     let separator = || PredefinedMenuItem::separator(app);
     let about = AboutMetadata {
-        name: Some("Paperbat".into()),
+        name: Some("Yuri PDF".into()),
         version: Some(env!("CARGO_PKG_VERSION").into()),
         ..Default::default()
     };
 
     let app_menu = Submenu::with_items(
         app,
-        "Paperbat",
+        "Yuri PDF",
         true,
         &[
             &PredefinedMenuItem::about(app, None, Some(about))?,

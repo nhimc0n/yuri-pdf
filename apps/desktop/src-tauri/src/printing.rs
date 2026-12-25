@@ -369,7 +369,7 @@ fn print_pdf_blocking(opts: PrintJobOptions) -> Result<u32, String> {
         .file_stem()
         .map(|s| s.to_string_lossy().to_string())
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| "Paperbat Document".to_string());
+        .unwrap_or_else(|| "Yuri PDF Document".to_string());
     let printer = opts
         .printer
         .map(|p| p.trim().to_string())

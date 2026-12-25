@@ -12,12 +12,12 @@ use std::time::Duration;
 #[cfg(not(target_os = "android"))]
 use tauri::Emitter;
 
-const REPO_URL_PREFIX: &str = "https://github.com/TargetZero1/paperbat";
-const REPO_RELEASES_LATEST: &str = "https://github.com/TargetZero1/paperbat/releases/latest";
+const REPO_URL_PREFIX: &str = "https://github.com/nhimc0n/yuri-pdf";
+const REPO_RELEASES_LATEST: &str = "https://github.com/nhimc0n/yuri-pdf/releases/latest";
 #[cfg(not(target_os = "android"))]
-const REPO_DOWNLOAD_BASE: &str = "https://github.com/TargetZero1/paperbat/releases/download/";
+const REPO_DOWNLOAD_BASE: &str = "https://github.com/nhimc0n/yuri-pdf/releases/download/";
 #[cfg(not(target_os = "android"))]
-const REPO_API_TAG_BASE: &str = "https://api.github.com/repos/TargetZero1/paperbat/releases/tags/";
+const REPO_API_TAG_BASE: &str = "https://api.github.com/repos/nhimc0n/yuri-pdf/releases/tags/";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateInfo {
@@ -101,8 +101,8 @@ fn detect_install_mode() -> &'static str {
                 return "portable";
             }
             if path.contains("\\program files\\")
-                || path.contains("\\appdata\\local\\paperbat\\")
-                || path.contains("\\appdata\\local\\programs\\paperbat\\")
+                || path.contains("\\appdata\\local\\yuri pdf\\")
+                || path.contains("\\appdata\\local\\programs\\yuri pdf\\")
             {
                 return "nsis";
             }
@@ -129,7 +129,7 @@ fn safe_asset_name(name: &str) -> bool {
 
 #[cfg(not(target_os = "android"))]
 fn build_client() -> Result<reqwest::Client, String> {
-    let ua = format!("Paperbat/{}", env!("CARGO_PKG_VERSION"));
+    let ua = format!("YuriPDF/{}", env!("CARGO_PKG_VERSION"));
     reqwest::Client::builder()
         .user_agent(ua)
         .connect_timeout(Duration::from_secs(10))
@@ -166,8 +166,8 @@ fn find_expected_sha256(sums_text: &str, asset_name: &str) -> Option<String> {
 #[cfg(not(target_os = "android"))]
 fn preferred_asset_for_mode(mode: &str, version: &str) -> Option<String> {
     match mode {
-        "nsis" => Some(format!("Paperbat_{version}_x64-setup.exe")),
-        "portable" => Some("Paperbat-Portable.exe".to_string()),
+        "nsis" => Some(format!("Yuri-PDF_{version}_x64-setup.exe")),
+        "portable" => Some("Yuri-PDF-Portable.exe".to_string()),
         _ => None,
     }
 }
@@ -322,7 +322,7 @@ pub async fn cmd_download_and_install_update(
         return Err("Invalid update asset name.".to_string());
     }
     if !asset_url.starts_with(REPO_DOWNLOAD_BASE) {
-        return Err("Update URL is not from TargetZero1/paperbat releases.".to_string());
+        return Err("Update URL is not from nhimc0n/yuri-pdf releases.".to_string());
     }
 
     let tag = format!("v{}", version.trim_start_matches(['v', 'V']));
@@ -366,7 +366,7 @@ pub async fn cmd_download_and_install_update(
     }
     let total = resp.content_length();
 
-    let update_dir = std::env::temp_dir().join(format!("paperbat-update-{tag}"));
+    let update_dir = std::env::temp_dir().join(format!("yuri-pdf-update-{tag}"));
     std::fs::create_dir_all(&update_dir).map_err(|e| e.to_string())?;
     let dest = update_dir.join(&asset_name);
 
@@ -422,7 +422,7 @@ pub async fn cmd_download_and_install_update(
     #[cfg(windows)]
     {
         let mode = detect_install_mode();
-        if mode == "portable" && asset_name.eq_ignore_ascii_case("Paperbat-Portable.exe") {
+        if mode == "portable" && asset_name.eq_ignore_ascii_case("Yuri-PDF-Portable.exe") {
             let cur_exe = std::env::current_exe().map_err(|e| e.to_string())?;
             let old_exe = PathBuf::from(format!("{}.old", cur_exe.display()));
             if old_exe.exists() {
@@ -467,7 +467,7 @@ pub fn cmd_open_external_url(url: String) -> Result<(), String> {
             )
         })
     {
-        return Err("External links are restricted to TargetZero1/paperbat on GitHub.".to_string());
+        return Err("External links are restricted to nhimc0n/yuri-pdf on GitHub.".to_string());
     }
 
     #[cfg(windows)]
@@ -504,10 +504,10 @@ mod tests {
 
     #[test]
     fn picks_the_disk_image_for_this_processor() {
-        let assets = ["Paperbat_1.2.0_aarch64.dmg", "Paperbat_1.2.0_x64.dmg"];
+        let assets = ["Yuri-PDF_1.2.0_aarch64.dmg", "Yuri-PDF_1.2.0_x64.dmg"];
         let pick = |arch| assets.iter().find(|a| dmg_matches_arch(a, arch)).copied();
         assert_eq!(pick("aarch64"), Some(assets[0]));
         assert_eq!(pick("x86_64"), Some(assets[1]));
-        assert!(!dmg_matches_arch("Paperbat-Portable.exe", "x86_64"));
+        assert!(!dmg_matches_arch("Yuri-PDF-Portable.exe", "x86_64"));
     }
 }

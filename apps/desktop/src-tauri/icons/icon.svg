@@ -1,0 +1,8 @@
+<!-- "PDF" file icon, redrawn as vector from https://www.flaticon.com/free-icon/pdf_179483 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <path fill="#e2574c" d="M64 0h272l144 144v336a32 32 0 0 1-32 32H64a32 32 0 0 1-32-32V32A32 32 0 0 1 64 0z"/>
+  <path fill="#b53629" d="M336 0l144 144H368a32 32 0 0 1-32-32z"/>
+  <path fill="#fff" fill-rule="evenodd" d="M144 232a8 8 0 0 1 8-8h24c20 0 32 14 32 32s-12 32-32 32h-13v22.500a9.500 9.500 0 0 1-19 0zM163 243v27h12c8 0 13-5 13-13.500s-5-13.500-13-13.500z"/>
+  <path fill="#fff" fill-rule="evenodd" d="M224 232a8 8 0 0 1 8-8h26c28 0 46 20 46 48s-18 48-46 48h-26a8 8 0 0 1-8-8zM244 243v58h14c16 0 26-11 26-29s-10-29-26-29z"/>
+  <path fill="#fff" d="M320 232a8 8 0 0 1 8-8h31a9.500 9.500 0 0 1 0 19h-20v28h17a9 9 0 0 1 0 18h-17v22.500a9.500 9.500 0 0 1-19 0z"/>
+</svg>

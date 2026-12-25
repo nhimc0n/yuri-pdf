@@ -3,7 +3,7 @@ name = "paperbat-desktop"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Paperbat — Free, fast, 100% offline Adobe Acrobat alternative built in Rust"
+description = "Yuri PDF — Free, fast, 100% offline Adobe Acrobat alternative built in Rust"
 
 [lib]
 name = "paperbat_desktop_lib"

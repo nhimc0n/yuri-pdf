@@ -1,3 +1,7 @@
+> **Yuri PDF** is a fork of [Paperbat](https://github.com/TargetZero1/paperbat). It adds image signatures, certificate signing and a native macOS build. The text below is the original project's README; its download links point to Paperbat.
+>
+> App icon: [PDF icon on Flaticon](https://www.flaticon.com/free-icon/pdf_179483).
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/TargetZero1/paperbat/main/docs/wordmark.png">

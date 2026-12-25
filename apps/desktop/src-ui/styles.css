@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Paperbat Studio — Flagship Dual-Theme Design System
+   Yuri PDF Studio — Flagship Dual-Theme Design System
    Dark Studio (:root) & Light Paper ([data-theme="light"])
    ========================================================================== */
 
@@ -3411,6 +3411,15 @@ kbd,
   font-size: 11px;
   line-height: 1.4;
   overflow-wrap: anywhere;
+}
+
+.cs-preview.image-only {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+
+.cs-preview.image-only img {
+  max-height: 70px;
 }
 
 .cs-preview img {

@@ -4,6 +4,8 @@ All notable changes to Paperbat are documented in this file.
 
 ## Unreleased
 
+- **Renamed to Yuri PDF** with a new icon. The app identifier changed, so settings and saved signatures of earlier builds do not carry over. The updater now checks `nhimc0n/yuri-pdf`.
+- **Signature appearance**: show the signature with its details, the handwritten signature alone, or nothing (invisible signature). New certificate icons.
 - **Image signatures**: the signature dialog has an Image tab that removes the paper background from a photo or scan, with crop, sensitivity and ink color. Signatures can be saved on the computer. CLI: `cut-signature`.
 - **Sign with Certificate**: sign with a `.p12` / `.pfx` digital ID (RSA, P-256, P-384) or create a self-signed one, in a drawn box or an existing signature field. Later signatures keep earlier ones valid, and the first signer can lock the document. CLI: `create-id`, `sign-cert`.
 - **Signature checks**: the Signatures panel verifies the signature against its certificate, not only the document digest, and editing a signed file warns that the signature becomes invalid.

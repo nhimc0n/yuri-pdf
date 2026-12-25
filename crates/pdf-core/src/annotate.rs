@@ -471,7 +471,7 @@ pub fn add_stamp(
         -font_size * 0.34
     };
 
-    let sub_text = "OFFICIAL STAMP  -  PAPERBAT";
+    let sub_text = "OFFICIAL STAMP  -  YURI PDF";
     let sub_size = (h_pt * 0.145).clamp(5.5, 8.5);
     let est_sub_w = sub_text.len() as f32 * sub_size * 0.56;
     let sub_x = -est_sub_w * 0.5;
