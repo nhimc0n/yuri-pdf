@@ -2,6 +2,12 @@ name: CI
 
 on:
   workflow_dispatch:
+    inputs:
+      mac_runner:
+        description: Runner for the Apple Silicon build (the Intel one cross-compiles and cannot launch the app)
+        type: choice
+        options: [macos-latest, macos-15-intel]
+        default: macos-latest
   # Re-enable push/pull_request triggers once GitHub Actions billing is active:
   # push:
   #   branches: [main]
@@ -41,7 +47,7 @@ jobs:
         run: cargo check --target wasm32-unknown-unknown
 
   macos-app:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.mac_runner || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -52,9 +58,10 @@ jobs:
         shell: bash
         run: |
           mkdir -p "$HOME/.cargo/bin"
+          host=$(uname -m | sed 's/arm64/aarch64/')
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          curl -fsSL "https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-aarch64-apple-darwin.tar.gz" | tar -xz -C "$HOME/.cargo/bin"
-          curl -fsSL -o "$RUNNER_TEMP/cargo-tauri.zip" "https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.0/cargo-tauri-aarch64-apple-darwin.zip"
+          curl -fsSL "https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-$host-apple-darwin.tar.gz" | tar -xz -C "$HOME/.cargo/bin"
+          curl -fsSL -o "$RUNNER_TEMP/cargo-tauri.zip" "https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.0/cargo-tauri-$host-apple-darwin.zip"
           unzip -o "$RUNNER_TEMP/cargo-tauri.zip" cargo-tauri -d "$HOME/.cargo/bin"
       - name: Test (pdf-core + desktop)
         run: |
@@ -67,6 +74,11 @@ jobs:
         run: |
           app="target/aarch64-apple-darwin/release/bundle/macos/Yuri PDF.app"
           codesign --verify --deep --strict --verbose=2 "$app"
+          lipo -archs "$app/Contents/MacOS/yuri-pdf" | grep -qx arm64
+          if [ "$(uname -m)" != arm64 ]; then
+            echo "::warning::Built on an Intel runner: the app was not launched."
+            exit 0
+          fi
           "$app/Contents/MacOS/yuri-pdf" &
           pid=$!
           sleep 12
