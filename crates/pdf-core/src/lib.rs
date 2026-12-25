@@ -97,7 +97,7 @@ pub use annotate::{
 };
 pub use cert_sign::{
     AppearanceLabels, CertSignOptions, NewIdentity, SigningIdentity, SigningIdentityInfo,
-    SigningTime, create_identity_pkcs12, sign_pdf_with_certificate,
+    SigningTime, create_identity_pkcs12, sign_pdf_with_certificate, write_identity_file,
 };
 pub use compress::{CompressOptions, CompressPreset, CompressionReport, compress_pdf};
 pub use convert::{create_sample_pdf, docx_to_pdf, images_to_pdf};

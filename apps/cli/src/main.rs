@@ -13,7 +13,7 @@ use pdf_core::{
     insert_image_on_page, inspect_pdf, inspect_signatures, list_bookmarks, list_form_fields,
     merge_pdfs, parse_page_ranges, preflight_audit, protect_pdf, rotate_pages, sanitize_metadata,
     search_text, sign_pdf_with_certificate, split_pdf, stamp_signature_png_pages, summarize_pdf,
-    unlock_pdf,
+    unlock_pdf, write_identity_file,
 };
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -697,7 +697,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 },
                 &id_password(password)?,
             )?;
-            std::fs::write(&output, id)?;
+            write_identity_file(&output, &id)?;
             println!("Created digital ID -> {}", output.display());
         }
         Commands::SignCert {

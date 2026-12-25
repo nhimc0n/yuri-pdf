@@ -5,12 +5,14 @@
 
 use crate::{NormalizedRect, PdfError, Result, RgbColor};
 use image::{DynamicImage, ImageDecoder, ImageReader, RgbaImage, imageops::FilterType};
+use serde::Deserialize;
 use std::io::Cursor;
 
 /// Longest side kept: plenty for print at signature size, small enough to stay interactive.
 const MAX_SIDE: u32 = 1600;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
 pub struct SignatureExtractOptions {
     /// 0.0 keeps only the darkest strokes, 1.0 also keeps very faint ones.
     pub sensitivity: Option<f32>,

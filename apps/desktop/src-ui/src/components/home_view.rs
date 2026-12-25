@@ -427,7 +427,7 @@ pub fn HomeView(
                     >
                         {svg_icon(IC_GRID, 15, "currentColor")}
                         <span>{move || i18n.t("nav.all_tools", "All tools")}</span>
-                        <span class="nav-item-badge">"36"</span>
+                        <span class="nav-item-badge">"37"</span>
                     </button>
                 </div>
 

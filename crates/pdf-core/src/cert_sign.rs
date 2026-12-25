@@ -472,6 +472,26 @@ pub struct NewIdentity {
     pub key_type: Option<String>,
 }
 
+/// Save a digital ID so that only the current user can read it (on Unix; elsewhere the folder's
+/// own permissions apply).
+pub fn write_identity_file(path: &Path, pkcs12: &[u8]) -> Result<()> {
+    use std::io::Write as _;
+    let mut open = std::fs::OpenOptions::new();
+    open.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
+        open.mode(0o600);
+        if path.exists() {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+        }
+    }
+    let mut file = open.open(path)?;
+    file.write_all(pkcs12)?;
+    file.sync_all()?;
+    Ok(())
+}
+
 /// Create a self-signed digital ID and return it as a password-protected PKCS#12 file.
 pub fn create_identity_pkcs12(details: &NewIdentity, password: &str) -> Result<Vec<u8>> {
     let clean = |s: &Option<String>| {

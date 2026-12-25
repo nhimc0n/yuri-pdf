@@ -1,3 +1,4 @@
+use crate::components::cert_sign_modal::{CertSignChoice, CertSignModal};
 use crate::components::organize_grid_view::OrganizeGridView;
 use crate::components::signature_modal::SignatureModal;
 use crate::i18n::use_i18n;
@@ -27,6 +28,7 @@ enum StudioToolId {
     Highlight,
     Draw,
     Sign,
+    CertSign,
     Forms,
     Compress,
     Crop,
@@ -63,6 +65,7 @@ impl StudioToolId {
             "highlight" => Some(Self::Highlight),
             "draw" => Some(Self::Draw),
             "sign" => Some(Self::Sign),
+            "cert_sign" => Some(Self::CertSign),
             "forms" => Some(Self::Forms),
             "compress" => Some(Self::Compress),
             "crop" => Some(Self::Crop),
@@ -96,6 +99,7 @@ enum QuickMode {
     Text,
     InsertImage,
     Sign,
+    CertSign,
     Stamp,
     Redact,
 }
@@ -112,6 +116,7 @@ impl QuickMode {
             Self::Text => "text",
             Self::InsertImage => "insert_image",
             Self::Sign => "sign",
+            Self::CertSign => "cert_sign",
             Self::Stamp => "stamp",
             Self::Redact => "redact",
         }
@@ -239,10 +244,7 @@ fn toggle_bullet_lines(text: &str) -> String {
             if l.trim().is_empty() {
                 String::new()
             } else if all_bulleted {
-                l.trim_start()
-                    .strip_prefix("• ")
-                    .unwrap_or(l)
-                    .to_string()
+                l.trim_start().strip_prefix("• ").unwrap_or(l).to_string()
             } else {
                 format!("• {}", l.trim_start().trim_start_matches("• "))
             }
@@ -581,6 +583,19 @@ fn measure_text_width_at_100px(
     })
 }
 
+/// Suggested location for the signed copy: next to the original, never the original itself.
+fn signed_copy_path(original: &str) -> String {
+    let stem = original
+        .strip_suffix(".pdf")
+        .or_else(|| original.strip_suffix(".PDF"))
+        .unwrap_or(original);
+    if stem.ends_with("_signed") {
+        format!("{stem}_2.pdf")
+    } else {
+        format!("{stem}_signed.pdf")
+    }
+}
+
 fn copy_to_clipboard(text: &str) -> bool {
     let Some(win) = web_sys::window() else {
         return false;
@@ -602,6 +617,8 @@ fn copy_to_clipboard(text: &str) -> bool {
 pub fn DocumentStudio(
     tab: Signal<OpenTab>,
     on_apply_edit: Callback<(String, String)>,
+    /// A signed revision (working file) and where the user saved it, if they did.
+    on_signed: Callback<(String, Option<String>)>,
     on_undo: Callback<()>,
     on_redo: Callback<()>,
     on_save: Callback<()>,
@@ -679,6 +696,14 @@ pub fn DocumentStudio(
     let (sig_modal_open, set_sig_modal_open) = signal(false);
     let (pending_sig, set_pending_sig) = signal::<Option<String>>(None);
     let (pending_sig_aspect, set_pending_sig_aspect) = signal::<Option<f32>>(None);
+    // Certificate signing
+    let cert_modal_open = RwSignal::new(false);
+    let cert_error = RwSignal::new(None::<String>);
+    let cert_image = RwSignal::new(None::<String>);
+    // The signature dialog was opened from the certificate dialog.
+    let picking_cert_image = RwSignal::new(false);
+    // Existing empty signature field to fill; `None` signs in the box drawn on the page.
+    let cert_field = RwSignal::new(None::<String>);
     let (pending_insert_image, set_pending_insert_image) = signal::<Option<String>>(None);
     let (pending_insert_image_preview, set_pending_insert_image_preview) =
         signal::<Option<String>>(None);
@@ -975,6 +1000,33 @@ pub fn DocumentStudio(
         refresh_printers();
     };
 
+    let load_signatures = move || {
+        let path = tab.with_untracked(|t| t.meta.file_path.clone());
+        wasm_bindgen_futures::spawn_local(async move {
+            match tauri_api::inspect_signatures(&path).await {
+                Ok(list) => {
+                    // Ignore the answer if the document changed meanwhile.
+                    if tab.try_with_untracked(|t| t.meta.file_path == path) == Some(true) {
+                        set_signatures_info.try_set(Some(list));
+                    }
+                }
+                Err(err) => on_status.run((StatusKind::Err, err)),
+            }
+        });
+    };
+
+    let start_cert_sign = move || {
+        cert_field.set(None);
+        cert_error.set(None);
+        set_overlay_rect.set(NormalizedRect {
+            x: 0.54,
+            y: 0.76,
+            width: 0.38,
+            height: 0.09,
+        });
+        load_signatures();
+    };
+
     // Helper: activate interactive quick mode
     let activate_mode = move |mode: QuickMode| {
         set_quick_mode.set(mode);
@@ -982,6 +1034,7 @@ pub fn DocumentStudio(
         set_selected_image_block.set(None);
         match mode {
             QuickMode::Sign => set_sig_modal_open.set(true),
+            QuickMode::CertSign => start_cert_sign(),
             QuickMode::Highlight => set_overlay_rect.set(NormalizedRect {
                 x: 0.14,
                 y: 0.25,
@@ -1118,6 +1171,10 @@ pub fn DocumentStudio(
                         set_quick_mode.set(QuickMode::Sign);
                         set_sig_modal_open.set(true);
                     }
+                    StudioToolId::CertSign => {
+                        set_quick_mode.set(QuickMode::CertSign);
+                        start_cert_sign();
+                    }
                     StudioToolId::Edit => set_quick_mode.set(QuickMode::EditContent),
                     StudioToolId::AddText => set_quick_mode.set(QuickMode::Text),
                     StudioToolId::Comment => set_quick_mode.set(QuickMode::Comment),
@@ -1189,8 +1246,10 @@ pub fn DocumentStudio(
                             set_busy.try_set(true);
                             match tauri_api::create_temp_output("insert_file").await {
                                 Ok(out) => {
-                                    match tauri_api::insert_file_pages(&path, &src_file, after, &out)
-                                        .await
+                                    match tauri_api::insert_file_pages(
+                                        &path, &src_file, after, &out,
+                                    )
+                                    .await
                                     {
                                         Ok(count) => on_apply_edit.run((
                                             out,
@@ -1250,40 +1309,42 @@ pub fn DocumentStudio(
                             let Some(img_path) = tauri_api::pick_single_image().await else {
                                 return;
                             };
-                            let (preview_url, rect, aspect) = match tauri_api::read_image_preview(&img_path).await {
-                                Ok(dto) => {
-                                    let aspect = (dto.width as f32 / dto.height.max(1) as f32).clamp(0.15, 8.0);
-                                    let mut w_pt = (page_w * 0.36).clamp(80.0, 260.0);
-                                    let mut h_pt = w_pt / aspect;
-                                    let max_h_pt = (page_h * 0.30).clamp(60.0, 240.0);
-                                    if h_pt > max_h_pt {
-                                        h_pt = max_h_pt;
-                                        w_pt = h_pt * aspect;
+                            let (preview_url, rect, aspect) =
+                                match tauri_api::read_image_preview(&img_path).await {
+                                    Ok(dto) => {
+                                        let aspect = (dto.width as f32 / dto.height.max(1) as f32)
+                                            .clamp(0.15, 8.0);
+                                        let mut w_pt = (page_w * 0.36).clamp(80.0, 260.0);
+                                        let mut h_pt = w_pt / aspect;
+                                        let max_h_pt = (page_h * 0.30).clamp(60.0, 240.0);
+                                        if h_pt > max_h_pt {
+                                            h_pt = max_h_pt;
+                                            w_pt = h_pt * aspect;
+                                        }
+                                        let wn = (w_pt / page_w).clamp(0.04, 0.72);
+                                        let hn = (h_pt / page_h).clamp(0.03, 0.72);
+                                        (
+                                            Some(dto.data_url),
+                                            NormalizedRect {
+                                                x: ((1.0 - wn) * 0.5).max(0.0),
+                                                y: ((1.0 - hn) * 0.5).max(0.0),
+                                                width: wn,
+                                                height: hn,
+                                            },
+                                            Some(aspect),
+                                        )
                                     }
-                                    let wn = (w_pt / page_w).clamp(0.04, 0.72);
-                                    let hn = (h_pt / page_h).clamp(0.03, 0.72);
-                                    (
-                                        Some(dto.data_url),
+                                    Err(_) => (
+                                        None,
                                         NormalizedRect {
-                                            x: ((1.0 - wn) * 0.5).max(0.0),
-                                            y: ((1.0 - hn) * 0.5).max(0.0),
-                                            width: wn,
-                                            height: hn,
+                                            x: 0.25,
+                                            y: 0.25,
+                                            width: 0.35,
+                                            height: 0.25,
                                         },
-                                        Some(aspect),
-                                    )
-                                }
-                                Err(_) => (
-                                    None,
-                                    NormalizedRect {
-                                        x: 0.25,
-                                        y: 0.25,
-                                        width: 0.35,
-                                        height: 0.25,
-                                    },
-                                    None,
-                                ),
-                            };
+                                        None,
+                                    ),
+                                };
                             set_pending_insert_image.try_set(Some(img_path));
                             set_pending_insert_image_preview.try_set(preview_url);
                             set_pending_insert_image_aspect.try_set(aspect);
@@ -1546,14 +1607,7 @@ pub fn DocumentStudio(
                 });
             }
             Some(RightDrawerTab::Signatures) if signatures_info.with_untracked(Option::is_none) => {
-                wasm_bindgen_futures::spawn_local(async move {
-                    match tauri_api::inspect_signatures(&path).await {
-                        Ok(list) => {
-                            set_signatures_info.try_set(Some(list));
-                        }
-                        Err(err) => on_status.run((StatusKind::Err, err)),
-                    }
-                });
+                load_signatures();
             }
             Some(RightDrawerTab::Preflight) if preflight.with_untracked(Option::is_none) => {
                 wasm_bindgen_futures::spawn_local(async move {
@@ -1725,6 +1779,10 @@ pub fn DocumentStudio(
                 return;
             }
             if key == "Escape" {
+                // The certificate dialog closes itself and keeps the placed box.
+                if cert_modal_open.get_untracked() {
+                    return;
+                }
                 if presentation_mode.get_untracked() {
                     set_presentation_mode.set(false);
                     set_left_open.set(true);
@@ -1902,7 +1960,10 @@ pub fn DocumentStudio(
                 }
                 // Non-Ctrl scroll: only flip slides at page edges in Presentation Mode;
                 // normal reading uses continuous vertical scrolling across all pages.
-                if !presentation_mode.get_untracked() || dy.abs() < 12.0 || organize_grid_open.get_untracked() {
+                if !presentation_mode.get_untracked()
+                    || dy.abs() < 12.0
+                    || organize_grid_open.get_untracked()
+                {
                     return;
                 }
                 if let Some(el) = viewer_ref.get_untracked() {
@@ -2048,7 +2109,9 @@ pub fn DocumentStudio(
                 if let Some(na) = locked_norm_aspect {
                     let (max_w, max_h) = match corner {
                         DragKind::ResizeSE => ((1.0 - o.x).max(min_w), (1.0 - o.y).max(min_h)),
-                        DragKind::ResizeNW => ((o.x + o.width).max(min_w), (o.y + o.height).max(min_h)),
+                        DragKind::ResizeNW => {
+                            ((o.x + o.width).max(min_w), (o.y + o.height).max(min_h))
+                        }
                         DragKind::ResizeNE => ((1.0 - o.x).max(min_w), (o.y + o.height).max(min_h)),
                         DragKind::ResizeSW => ((o.x + o.width).max(min_w), (1.0 - o.y).max(min_h)),
                         DragKind::Move => (1.0, 1.0),
@@ -2100,6 +2163,9 @@ pub fn DocumentStudio(
         drag_interaction.set_value(None);
     };
 
+    // Point where a new certificate box was started, and the box it replaces.
+    let drawing_box = StoredValue::new(None::<(NormPoint, NormalizedRect)>);
+
     let on_stage_pointer_down = move |ev: leptos::ev::PointerEvent| {
         let Some(pt) = get_norm_point(ev.client_x(), ev.client_y()) else {
             return;
@@ -2131,11 +2197,32 @@ pub fn DocumentStudio(
                     r.y = (pt.y - r.height * 0.5).clamp(0.0, (1.0 - r.height).max(0.0));
                 });
             }
-            QuickMode::Select | QuickMode::Hand => {}
+            // Drag out a new box from the pressed point.
+            QuickMode::CertSign if cert_field.with_untracked(Option::is_none) => {
+                if let Some(el) = ev
+                    .current_target()
+                    .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+                {
+                    let _ = el.set_pointer_capture(ev.pointer_id());
+                }
+                drawing_box.set_value(Some((pt, overlay_rect.get_untracked())));
+            }
+            QuickMode::CertSign | QuickMode::Select | QuickMode::Hand => {}
         }
     };
 
     let on_stage_pointer_move = move |ev: leptos::ev::PointerEvent| {
+        if let Some((from, _)) = drawing_box.get_value() {
+            if let Some(pt) = get_norm_point(ev.client_x(), ev.client_y()) {
+                set_overlay_rect.set(NormalizedRect {
+                    x: from.x.min(pt.x),
+                    y: from.y.min(pt.y),
+                    width: (from.x - pt.x).abs(),
+                    height: (from.y - pt.y).abs(),
+                });
+            }
+            return;
+        }
         if quick_mode.get_untracked() != QuickMode::Draw || !drawing_ink.get_value() {
             return;
         }
@@ -2152,6 +2239,14 @@ pub fn DocumentStudio(
     };
 
     let on_stage_pointer_up = move |_: leptos::ev::PointerEvent| {
+        if let Some((_, previous)) = drawing_box.get_value() {
+            drawing_box.set_value(None);
+            // A click without a real drag keeps the box that was there.
+            let r = overlay_rect.get_untracked();
+            if r.width < 0.05 || r.height < 0.02 {
+                set_overlay_rect.set(previous);
+            }
+        }
         drawing_ink.set_value(false);
     };
 
@@ -3039,7 +3134,10 @@ pub fn DocumentStudio(
                             )
                             .await
                         }
-                        QuickMode::Select | QuickMode::Hand | QuickMode::EditContent => Ok(()),
+                        QuickMode::Select
+                        | QuickMode::Hand
+                        | QuickMode::EditContent
+                        | QuickMode::CertSign => Ok(()),
                     };
                     match res {
                         Ok(()) => {
@@ -3065,6 +3163,54 @@ pub fn DocumentStudio(
                 Err(err) => on_status.run((StatusKind::Err, err)),
             }
             set_busy.try_set(false);
+        });
+    };
+
+    let handle_cert_sign = move |choice: CertSignChoice| {
+        let (path, original) =
+            tab.with_untracked(|t| (t.meta.file_path.clone(), t.original_path.clone()));
+        let field_name = cert_field.get_untracked();
+        let request = tauri_api::CertSignRequest {
+            page: current_source_page.get_untracked(),
+            rect: field_name.is_none().then(|| overlay_rect.get_untracked()),
+            field_name,
+            reason: choice.reason,
+            location: choice.location,
+            contact: choice.contact,
+            image_base64: cert_image.get_untracked(),
+            labels: choice.labels,
+            lock_document: choice.lock_document,
+            // JavaScript counts minutes behind UTC, PDF counts minutes ahead of it.
+            utc_offset_minutes: -(js_sys::Date::new_0().get_timezone_offset() as i32),
+        };
+        set_busy.set(true);
+        cert_error.set(None);
+        wasm_bindgen_futures::spawn_local(async move {
+            let signed = match tauri_api::create_temp_output("signed").await {
+                Ok(out) => tauri_api::sign_with_certificate(
+                    &path,
+                    &choice.id_path,
+                    &choice.password,
+                    &request,
+                    &out,
+                )
+                .await
+                .map(|_| out),
+                Err(err) => Err(err),
+            };
+            set_busy.try_set(false);
+            match signed {
+                Ok(out) => {
+                    cert_modal_open.try_set(false);
+                    set_quick_mode.try_set(QuickMode::Select);
+                    let dest = tauri_api::pick_save_pdf(&signed_copy_path(&original)).await;
+                    on_signed.run((out, dest));
+                    set_right_tab.try_set(Some(RightDrawerTab::Signatures));
+                }
+                Err(err) => {
+                    cert_error.try_set(Some(err));
+                }
+            }
         });
     };
 
@@ -3232,7 +3378,11 @@ pub fn DocumentStudio(
         let left_pct = (tb.x * 100.0).clamp(2.0, 48.0);
         let top_pct = ((tb.y + tb.height) * 100.0 + 2.0).clamp(2.0, 62.0);
         let tb_reset = tb.clone();
-        let orig_font_label = format!("{} ({})", i18n.t("editor.font_original", "Original"), tb.font_name);
+        let orig_font_label = format!(
+            "{} ({})",
+            i18n.t("editor.font_original", "Original"),
+            tb.font_name
+        );
         let root_class = if is_floating {
             "inline-edit-popover word-editor-floating"
         } else {
@@ -4003,6 +4153,17 @@ pub fn DocumentStudio(
                                 </button>
                                 <button
                                     type="button"
+                                    class=move || if quick_mode.get() == QuickMode::CertSign { "tool-row active" } else { "tool-row" }
+                                    on:click=move |_| {
+                                        set_active_tool.set(Some(StudioToolId::CertSign));
+                                        activate_mode(QuickMode::CertSign);
+                                    }
+                                >
+                                    {svg_icon(IC_SHIELD, 16, "#22c55e")}
+                                    " " {move || i18n.t("tools.cert_sign.label", "Sign with Certificate")}
+                                </button>
+                                <button
+                                    type="button"
                                     class=move || if right_tab.get() == Some(RightDrawerTab::Signatures) { "tool-row active" } else { "tool-row" }
                                     on:click=move |_| {
                                         set_signatures_info.set(None);
@@ -4528,6 +4689,14 @@ pub fn DocumentStudio(
                         </button>
                         <button
                             type="button"
+                            class=move || if quick_mode.get() == QuickMode::CertSign { "quick-tool-btn active" } else { "quick-tool-btn" }
+                            title=move || i18n.t("tools.cert_sign.label", "Sign with Certificate")
+                            on:click=move |_| activate_mode(QuickMode::CertSign)
+                        >
+                            {svg_icon(IC_SHIELD, 16, "#22c55e")}
+                        </button>
+                        <button
+                            type="button"
                             class=move || if quick_mode.get() == QuickMode::Stamp { "quick-tool-btn active" } else { "quick-tool-btn" }
                             title=move || i18n.t("tools.stamp.label", "Add Stamp")
                             on:click=move |_| activate_mode(QuickMode::Stamp)
@@ -4774,7 +4943,7 @@ pub fn DocumentStudio(
                                             {move || if pending_sig.with(Option::is_some) {
                                                 i18n.t("sig.drag_hint", "Drag or resize signature, choose pages, then Apply.")
                                             } else {
-                                                i18n.t("sig.create_first", "Draw or type your signature first.")
+                                                i18n.t("sig.create_first", "Create your signature first.")
                                             }}
                                         </span>
                                         <Show when=move || pending_sig.with(Option::is_some)>
@@ -4800,6 +4969,59 @@ pub fn DocumentStudio(
                                         </Show>
                                     </>
                                 }.into_any(),
+                                QuickMode::CertSign => {
+                                    let empty_fields: Vec<String> = signatures_info
+                                        .get()
+                                        .unwrap_or_default()
+                                        .into_iter()
+                                        .filter(|s| !s.signed)
+                                        .map(|s| s.field_name)
+                                        .collect();
+                                    view! {
+                                        <>
+                                            <span>{move || if cert_field.with(Option::is_some) {
+                                                i18n.t("certsign.field_hint", "The signature goes into the field prepared in this document.")
+                                            } else {
+                                                i18n.t("certsign.box_hint", "Drag a box where the signature should appear, then continue.")
+                                            }}</span>
+                                            {(!empty_fields.is_empty()).then(|| view! {
+                                                <select
+                                                    class="select"
+                                                    style="width:170px"
+                                                    aria-label=move || i18n.t("certsign.where", "Where to sign")
+                                                    prop:value=move || cert_field.get().unwrap_or_default()
+                                                    on:change=move |ev| {
+                                                        cert_field.set(Some(event_target_value(&ev)).filter(|v| !v.is_empty()));
+                                                    }
+                                                >
+                                                    <option value="">{move || i18n.t("certsign.new_box", "Box on this page")}</option>
+                                                    {empty_fields.into_iter().map(|name| view! {
+                                                        <option value=name.clone()>{name.clone()}</option>
+                                                    }).collect_view()}
+                                                </select>
+                                            })}
+                                            <button
+                                                type="button"
+                                                class="btn btn-primary"
+                                                disabled=move || busy.get()
+                                                on:click=move |_| {
+                                                    if dirty_order.get_untracked() {
+                                                        on_status.run((
+                                                            StatusKind::Err,
+                                                            i18n.t("certsign.apply_pages", "Apply or undo the page changes before signing."),
+                                                        ));
+                                                        return;
+                                                    }
+                                                    cert_error.set(None);
+                                                    cert_modal_open.set(true);
+                                                }
+                                            >
+                                                {svg_icon(IC_SHIELD, 13, "currentColor")}
+                                                " " {move || i18n.t("certsign.continue", "Continue…")}
+                                            </button>
+                                        </>
+                                    }.into_any()
+                                }
                                 QuickMode::Hand => view! {
                                     <span>
                                         <strong>{move || i18n.t("studio.hand_title", "Hand Pan Tool (H):")}</strong>
@@ -4813,6 +5035,7 @@ pub fn DocumentStudio(
                                 let m = quick_mode.get();
                                 m != QuickMode::EditContent
                                     && m != QuickMode::Hand
+                                    && m != QuickMode::CertSign
                                     && (m != QuickMode::Sign || pending_sig.with(Option::is_some))
                                     && (m != QuickMode::Draw || !ink_strokes.with(Vec::is_empty))
                             }>
@@ -5463,6 +5686,7 @@ pub fn DocumentStudio(
                                                     <Show when=move || {
                                                         let m = quick_mode.get();
                                                         (m == QuickMode::Sign && pending_sig.with(Option::is_some))
+                                                            || (m == QuickMode::CertSign && cert_field.with(Option::is_none))
                                                             || m == QuickMode::Highlight
                                                             || m == QuickMode::Redact
                                                             || m == QuickMode::Stamp
@@ -5471,6 +5695,7 @@ pub fn DocumentStudio(
                                                         <div
                                                             class=move || match quick_mode.get() {
                                                                 QuickMode::Sign | QuickMode::InsertImage => "overlay-box selected overlay-sig",
+                                                                QuickMode::CertSign => "overlay-box selected overlay-sig overlay-cert",
                                                                 QuickMode::Highlight => "overlay-box selected overlay-highlight",
                                                                 QuickMode::Redact => "overlay-box selected overlay-redact",
                                                                 _ => "overlay-box selected overlay-stamp",
@@ -5498,6 +5723,9 @@ pub fn DocumentStudio(
                                                                 QuickMode::Sign => pending_sig.get().map(|src| {
                                                                     view! { <img src=src alt="Signature" /> }
                                                                 }).into_any(),
+                                                                QuickMode::CertSign => view! {
+                                                                    <span>{move || i18n.t("certsign.box", "Digital signature")}</span>
+                                                                }.into_any(),
                                                                 QuickMode::Stamp => {
                                                                     let preset = STAMP_PRESETS[stamp_index.get().min(STAMP_PRESETS.len() - 1)];
                                                                     let r = overlay_rect.get();
@@ -5871,12 +6099,14 @@ pub fn DocumentStudio(
                                             <>
                                                 {list.into_iter().map(|s| {
                                                     let badge_cls = match s.integrity_status.as_str() {
-                                                        "valid_digest" => "sig-badge ok",
-                                                        "modified_after_signing" | "corrupt" => "sig-badge warn",
+                                                        "valid_digest" | "valid_revision" => "sig-badge ok",
+                                                        "modified_after_signing" | "signature_invalid" | "corrupt" => "sig-badge warn",
                                                         _ => "sig-badge muted",
                                                     };
                                                     let status_label = match s.integrity_status.as_str() {
                                                         "valid_digest" => i18n.t("sig.status_valid", "Digest Valid"),
+                                                        "valid_revision" => i18n.t("sig.status_revision", "Intact, Signed Again Later"),
+                                                        "signature_invalid" => i18n.t("sig.status_invalid", "Signature Does Not Match"),
                                                         "modified_after_signing" => i18n.t("sig.status_modified", "Modified After Signing"),
                                                         "corrupt" => i18n.t("sig.status_corrupt", "Invalid Structure"),
                                                         "unsigned" => i18n.t("sig.status_unsigned", "Unsigned"),
@@ -6370,9 +6600,36 @@ pub fn DocumentStudio(
             </Show>
 
             // Signature Modal (Draw or Type trimmed transparent PNG)
+            <Show when=move || cert_modal_open.get()>
+                <CertSignModal
+                    image=cert_image
+                    on_pick_image=Callback::new(move |_| {
+                        picking_cert_image.set(true);
+                        set_sig_modal_open.set(true);
+                    })
+                    on_clear_image=Callback::new(move |_| cert_image.set(None))
+                    covered=sig_modal_open
+                    can_lock=Signal::derive(move || {
+                        !signatures_info.with(|l| l.as_ref().is_some_and(|l| l.iter().any(|s| s.signed)))
+                    })
+                    busy=busy
+                    sign_error=cert_error
+                    on_sign=Callback::new(handle_cert_sign)
+                    on_close=Callback::new(move |_| cert_modal_open.set(false))
+                />
+            </Show>
             <Show when=move || sig_modal_open.get()>
                 <SignatureModal
+                    confirm_label=Signal::derive(move || if picking_cert_image.get() {
+                        i18n.t("sig.use", "Use This Signature")
+                    } else {
+                        i18n.t("sig.place", "Place on Page")
+                    })
                     on_apply=Callback::new(move |(png, px_w, px_h): (String, u32, u32)| {
+                        if picking_cert_image.get_untracked() {
+                            cert_image.set(Some(png));
+                            return;
+                        }
                         let aspect = (px_w as f32 / px_h.max(1) as f32).clamp(0.25, 12.0);
                         let (page_w, page_h) = active_page_dims_pt();
                         let mut w_pt = (page_w * 0.22).clamp(90.0, 148.0);
@@ -6395,7 +6652,10 @@ pub fn DocumentStudio(
                         set_quick_mode.set(QuickMode::Sign);
                         set_sig_modal_open.set(false);
                     })
-                    on_close=Callback::new(move |_| set_sig_modal_open.set(false))
+                    on_close=Callback::new(move |_| {
+                        set_sig_modal_open.set(false);
+                        picking_cert_image.set(false);
+                    })
                 />
             </Show>
 

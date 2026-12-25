@@ -211,6 +211,7 @@ pub struct SignatureInfo {
     pub covers_whole_document: bool,
     pub integrity_status: String,
     pub integrity_detail: String,
+    pub signature_verified: Option<bool>,
     pub certificate: Option<SignatureCertInfo>,
 }
 
@@ -657,6 +658,120 @@ pub async fn inspect_signatures(path: &str) -> Result<Vec<SignatureInfo>, String
         &serde_json::json!({ "path": path }),
     )
     .await
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct SignatureExtractOptions {
+    pub sensitivity: Option<f32>,
+    pub ink: Option<RgbColor>,
+    pub crop: Option<NormalizedRect>,
+    pub keep_background: bool,
+}
+
+pub async fn extract_signature_image(
+    image_data_url: &str,
+    options: &SignatureExtractOptions,
+) -> Result<ImagePreviewDto, String> {
+    tauri_invoke(
+        "cmd_extract_signature_image",
+        &serde_json::json!({ "imageBase64": image_data_url, "options": options }),
+    )
+    .await
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct SigningIdentityInfo {
+    pub common_name: String,
+    pub key_type: String,
+    /// "valid" | "expired" | "not_yet_valid"
+    pub validity: String,
+    pub certificate: SignatureCertInfo,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct NewIdentity {
+    pub common_name: String,
+    pub organization: Option<String>,
+    pub email: Option<String>,
+    pub country: Option<String>,
+    pub years: u32,
+    pub key_type: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AppearanceLabels {
+    pub signed_by: String,
+    pub date: String,
+    pub reason: String,
+    pub location: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CertSignRequest {
+    pub page: u32,
+    pub rect: Option<NormalizedRect>,
+    pub field_name: Option<String>,
+    pub reason: Option<String>,
+    pub location: Option<String>,
+    pub contact: Option<String>,
+    pub image_base64: Option<String>,
+    pub labels: AppearanceLabels,
+    pub lock_document: bool,
+    pub utc_offset_minutes: i32,
+}
+
+pub async fn inspect_digital_id(path: &str, password: &str) -> Result<SigningIdentityInfo, String> {
+    tauri_invoke(
+        "cmd_inspect_digital_id",
+        &serde_json::json!({ "path": path, "password": password }),
+    )
+    .await
+}
+
+pub async fn create_digital_id(
+    details: &NewIdentity,
+    password: &str,
+    output: &str,
+) -> Result<(), String> {
+    tauri_invoke_unit(
+        "cmd_create_digital_id",
+        &serde_json::json!({ "details": details, "password": password, "output": output }),
+    )
+    .await
+}
+
+/// Returns the name of the signature field that was filled.
+pub async fn sign_with_certificate(
+    input: &str,
+    id_path: &str,
+    password: &str,
+    request: &CertSignRequest,
+    output: &str,
+) -> Result<String, String> {
+    tauri_invoke(
+        "cmd_sign_with_certificate",
+        &serde_json::json!({
+            "input": input,
+            "idPath": id_path,
+            "password": password,
+            "request": request,
+            "output": output
+        }),
+    )
+    .await
+}
+
+pub async fn pick_digital_id() -> Option<String> {
+    let args = serde_json::json!({
+        "options": {
+            "multiple": false,
+            "directory": false,
+            "filters": [{ "name": "Digital ID (PKCS#12)", "extensions": ["p12", "pfx"] }]
+        }
+    });
+    let val: serde_json::Value = tauri_invoke("plugin:dialog|open", &args).await.ok()?;
+    val.as_str().map(ToString::to_string)
 }
 
 #[allow(clippy::too_many_arguments)]

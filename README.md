@@ -22,7 +22,7 @@
   <a href="#desktop-studio">Screenshots</a> ·
   <a href="#speed--footprint">Benchmarks</a> ·
   <a href="#install">Install</a> ·
-  <a href="#tools">36 Tools &amp; 22 MCP Tools</a> ·
+  <a href="#tools">37 Tools &amp; 22 MCP Tools</a> ·
   <a href="#security--sandboxing">Security</a> ·
   <a href="#cli-quick-reference-32-subcommands">CLI</a> ·
   <a href="#architecture">Architecture</a>
@@ -199,7 +199,7 @@ cargo build --release -p paperbat-cli
 
 ## Tools
 
-### Desktop Studio (36 Free Offline Tools)
+### Desktop Studio (37 Free Offline Tools)
 
 | Category | Capabilities |
 | :--- | :--- |
@@ -263,7 +263,7 @@ Paperbat mirrors standard Adobe Acrobat navigation and native Windows desktop er
 
 | Shortcut | Action | Shortcut | Action |
 | :--- | :--- | :--- | :--- |
-| `Ctrl+K` | Command Palette (36 tools) | `Ctrl+Z` / `Ctrl+Y` | Live Undo / Redo |
+| `Ctrl+K` | Command Palette (37 tools) | `Ctrl+Z` / `Ctrl+Y` | Live Undo / Redo |
 | `Ctrl+O` | Open PDF | `Ctrl+F` | Search text in document |
 | `Ctrl+S` / `Ctrl+Shift+S` | Save / Save As | `Ctrl+F` | Search text in document |
 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Zoom In / Out / Fit | `Ctrl+Shift+Plus` / `Minus` | Rotate page CW / CCW |

@@ -110,9 +110,9 @@ const PALETTE_ITEMS: &[PaletteItem] = &[
     PaletteItem {
         id: "all_tools",
         title_key: "palette.all_tools.title",
-        title: "All Tools Directory (36 Tools)",
+        title: "All Tools Directory (37 Tools)",
         sub_key: "palette.all_tools.sub",
-        subtitle: "Browse all 36 PDF tools",
+        subtitle: "Browse all 37 PDF tools",
         badge_key: "palette.badge.view",
         badge: "View",
     },
@@ -200,9 +200,18 @@ const PALETTE_ITEMS: &[PaletteItem] = &[
     PaletteItem {
         id: "sign",
         title_key: "palette.sign.title",
-        title: "Fill & Sign (Draw / Type)",
+        title: "Fill & Sign (Draw / Type / Image)",
         sub_key: "palette.sign.sub",
-        subtitle: "Transparent /SMask signature stamp",
+        subtitle: "Place your handwritten signature, also from a photo",
+        badge_key: "palette.badge.sign",
+        badge: "Sign",
+    },
+    PaletteItem {
+        id: "cert_sign",
+        title_key: "palette.cert_sign.title",
+        title: "Sign with Certificate",
+        sub_key: "palette.cert_sign.sub",
+        subtitle: "Digital signature with a .p12 / .pfx ID",
         badge_key: "palette.badge.sign",
         badge: "Sign",
     },
@@ -667,13 +676,30 @@ pub fn App() -> impl IntoView {
                             tab.dirty = true;
                         }
                     });
-                    set_status.set(StatusMsg {
-                        kind: StatusKind::Ok,
-                        text: i18n.tf(
-                            "status.edit_hint",
-                            "{label} - Ctrl+Z to Undo · Ctrl+S to Save",
-                            &[("label", &label)],
-                        ),
+                    let breaks_signature = tauri_api::inspect_signatures(&new_path)
+                        .await
+                        .is_ok_and(|list| {
+                            list.iter()
+                                .any(|s| s.signed && s.integrity_status == "modified_after_signing")
+                        });
+                    set_status.set(if breaks_signature {
+                        StatusMsg {
+                            kind: StatusKind::Err,
+                            text: i18n.tf(
+                                "status.signature_broken",
+                                "{label} - this change invalidates the digital signature in this file. Ctrl+Z to undo.",
+                                &[("label", &label)],
+                            ),
+                        }
+                    } else {
+                        StatusMsg {
+                            kind: StatusKind::Ok,
+                            text: i18n.tf(
+                                "status.edit_hint",
+                                "{label} - Ctrl+Z to Undo · Ctrl+S to Save",
+                                &[("label", &label)],
+                            ),
+                        }
                     });
                 }
                 Err(err) => set_status.set(StatusMsg {
@@ -681,6 +707,58 @@ pub fn App() -> impl IntoView {
                     text: err,
                 }),
             }
+        });
+    });
+
+    // A certificate signature was added; `dest` is the copy the user saved, if any.
+    let signed_cb = Callback::new(move |(new_path, dest): (String, Option<String>)| {
+        let cur_id = active_tab_id.get_untracked();
+        wasm_bindgen_futures::spawn_local(async move {
+            let saved = match &dest {
+                Some(dest) => tauri_api::copy_file(&new_path, dest).await.map(|()| true),
+                None => Ok(false),
+            };
+            match tauri_api::inspect_pdf(&new_path).await {
+                Ok(new_meta) => set_tabs.update(|list| {
+                    if let Some(tab) = list.iter_mut().find(|t| t.id == cur_id) {
+                        tab.undo_stack.push(tab.meta.file_path.clone());
+                        tab.redo_stack.clear();
+                        tab.meta = new_meta;
+                        tab.dirty = saved != Ok(true);
+                        if let (Ok(true), Some(dest)) = (&saved, &dest) {
+                            tab.original_path = dest.clone();
+                        }
+                    }
+                }),
+                Err(err) => {
+                    set_status.set(StatusMsg {
+                        kind: StatusKind::Err,
+                        text: err,
+                    });
+                    return;
+                }
+            }
+            set_status.set(match (saved, dest) {
+                (Ok(true), Some(dest)) => StatusMsg {
+                    kind: StatusKind::Ok,
+                    text: i18n.tf(
+                        "status.signed_saved",
+                        "Signed and saved to {dest}",
+                        &[("dest", &dest)],
+                    ),
+                },
+                (Err(err), _) => StatusMsg {
+                    kind: StatusKind::Err,
+                    text: err,
+                },
+                _ => StatusMsg {
+                    kind: StatusKind::Ok,
+                    text: i18n.t(
+                        "status.signed_unsaved",
+                        "Signed, but not saved yet. Use Save As to keep the original file unchanged.",
+                    ),
+                },
+            });
         });
     });
 
@@ -1031,7 +1109,8 @@ pub fn App() -> impl IntoView {
                     }
                     if ctrl && key.eq_ignore_ascii_case("p") {
                         let cur_id = active_tab_id.get_untracked();
-                        let is_doc = tabs.with_untracked(|list| list.iter().any(|t| t.id == cur_id));
+                        let is_doc =
+                            tabs.with_untracked(|list| list.iter().any(|t| t.id == cur_id));
                         if !is_doc {
                             e.prevent_default();
                             return;
@@ -1630,6 +1709,7 @@ pub fn App() -> impl IntoView {
                             <DocumentStudio
                                 tab=tab_sig
                                 on_apply_edit=apply_edit_cb
+                                on_signed=signed_cb
                                 on_undo=undo_cb
                                 on_redo=redo_cb
                                 on_save=save_cb
