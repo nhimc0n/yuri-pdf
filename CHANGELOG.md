@@ -2,7 +2,7 @@
 
 All notable changes to Paperbat are documented in this file.
 
-## Unreleased
+## 1.2.0
 
 - **Renamed to Yuri PDF** with a new icon. The app identifier changed, so settings and saved signatures of earlier builds do not carry over. The updater now checks `nhimc0n/yuri-pdf`.
 - **Paste images**: Ctrl+V (⌘V on macOS) places the picture on the clipboard, or a copied image file, on the page as a box to move and resize.

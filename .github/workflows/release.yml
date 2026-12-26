@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to publish (e.g. v1.1.4)"
+        description: "Release tag to publish (e.g. v1.2.0)"
         required: false
         type: string
   # Re-enable automatic tag trigger once GitHub Actions billing is active:
